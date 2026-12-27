@@ -94,17 +94,21 @@ function LeaderboardPanel({
           <button
             type="button"
             disabled={pendingCount === 0 || isSyncing}
-            onClick={onSyncBatch}
+            onClick={isFirebase && !sessionUser && pendingCount > 0 ? onOpenAuth : onSyncBatch}
             className={`rounded-xl border-2 border-ink px-4 py-1.5 text-xs font-black transition-transform ${
               pendingCount > 0 && !isSyncing
-                ? 'cursor-pointer bg-emerald-india text-white shadow-[2px_2px_0_#111] hover:-translate-y-0.5'
+                ? isFirebase && !sessionUser
+                  ? 'cursor-pointer bg-saffron text-ink shadow-[2px_2px_0_#111] hover:-translate-y-0.5'
+                  : 'cursor-pointer bg-emerald-india text-white shadow-[2px_2px_0_#111] hover:-translate-y-0.5'
                 : 'cursor-not-allowed bg-cream-warm text-ink/45'
             }`}
           >
             {isSyncing
               ? 'Syncing...'
               : pendingCount > 0
-                ? `Sync Batch (${pendingCount})`
+                ? isFirebase && !sessionUser
+                  ? `Login to Sync (${pendingCount})`
+                  : `Sync Batch (${pendingCount})`
                 : 'All Synced'}
           </button>
 
@@ -159,12 +163,19 @@ function LeaderboardPanel({
         <div className="mt-3 rounded-xl border-2 border-ink/15 bg-cream px-3.5 py-2 text-xs font-semibold text-ink/80">
           {syncMessage ? (
             <span className="font-black text-emerald-india">{syncMessage}</span>
+          ) : isFirebase && !sessionUser ? (
+            <span>
+              <strong className="text-saffron-deep">
+                {pendingCount} game{pendingCount === 1 ? '' : 's'} queued
+              </strong>{' '}
+              — click <strong>Login to Sync</strong> to publish safely under your registered User ID!
+            </span>
           ) : (
             <span>
               <strong className="text-saffron-deep">
                 {pendingCount} game{pendingCount === 1 ? '' : 's'} queued
               </strong>{' '}
-              — click <strong>Sync Batch</strong> to update both City &amp; User rankings in 1 write.
+              — click <strong>Sync Batch</strong> to update both City &amp; User rankings cleanly.
             </span>
           )}
         </div>

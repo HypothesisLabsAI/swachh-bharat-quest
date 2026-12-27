@@ -187,7 +187,17 @@ function saveSession(profile) {
 export function getStoredSession() {
   try {
     const raw = localStorage.getItem(SESSION_KEY)
-    return raw ? JSON.parse(raw) : null
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    // Discard stale local-preview sessions when real Firebase Cloud is active!
+    if (
+      isFirebaseConfigured &&
+      (parsed?.mode !== 'firebase' || String(parsed?.uid || '').startsWith('local'))
+    ) {
+      localStorage.removeItem(SESSION_KEY)
+      return null
+    }
+    return parsed
   } catch {
     return null
   }
@@ -222,7 +232,9 @@ export async function registerUser({
     throw new Error('User ID must be 3–20 characters using lowercase letters, numbers, or underscore.')
   }
   if (!isValidEmail(cleanEmail)) throw new Error('Please enter a valid email address.')
-  if (!cityId || !cleanCityName) throw new Error('Please search and select your home city.')
+  if (!cityId || cityId.length < 2 || cityId.length > 40 || !cleanCityName) {
+    throw new Error('Please search and select a valid Indian home city.')
+  }
 
   const strength = checkPasswordStrength(password)
   if (!strength.ok) {
@@ -242,7 +254,7 @@ export async function registerUser({
     const uid = cred.user.uid
 
     // Atomically claim the unique username AND create the user profile in one batch.
-    // If another player claimed the username at the same instant, roll back the Auth user!
+    // If anything fails (e.g. username race condition), roll back the Auth user cleanly!
     try {
       const batch = writeBatch(db)
       batch.set(usernameRef, {
@@ -264,8 +276,11 @@ export async function registerUser({
         createdAt: serverTimestamp(),
       })
       await batch.commit()
-    } catch {
+    } catch (err) {
       await deleteUser(cred.user).catch(() => {})
+      if (err?.code === 'permission-denied') {
+        throw new Error('Selected city or User ID did not pass security validation. Please pick another.')
+      }
       throw new Error('Could not reserve that User ID (it may have just been taken). Please try another.')
     }
 
@@ -347,14 +362,22 @@ export async function loginUser({ userId, password }) {
         password,
       )
       const profileSnap = await getDoc(doc(db, 'users', cred.user.uid))
-      const data = profileSnap.exists() ? profileSnap.data() : {}
+      if (!profileSnap.exists()) {
+        await signOut(auth).catch(() => {})
+        throw new Error('Account profile missing. Please register a fresh User ID.')
+      }
+      const data = profileSnap.data()
+      if (!data.cityId || !data.cityName) {
+        await signOut(auth).catch(() => {})
+        throw new Error('Account home city missing. Please register again.')
+      }
       clearFailedLogins()
       return saveSession({
         uid: cred.user.uid,
-        userId: cleanUserId,
+        userId: data.userId || cleanUserId,
         fullName: data.fullName || cleanUserId,
-        cityId: data.cityId || 'jaipur',
-        cityName: data.cityName || 'Jaipur',
+        cityId: data.cityId,
+        cityName: data.cityName,
         cityState: data.cityState || 'India',
         cityLat: data.cityLat ?? null,
         cityLng: data.cityLng ?? null,
@@ -362,7 +385,10 @@ export async function loginUser({ userId, password }) {
         landmarkName: data.landmarkName,
         mode: 'firebase',
       })
-    } catch {
+    } catch (err) {
+      if (err?.message?.includes('Account')) {
+        throw err
+      }
       const lock = recordFailedLogin()
       if (lock > 0) {
         throw new Error(`Too many failed attempts. Account login locked for ${lock}s.`)

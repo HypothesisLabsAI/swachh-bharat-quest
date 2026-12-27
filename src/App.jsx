@@ -21,11 +21,16 @@ import {
 } from './engine/progressionEngine'
 import { getStoredSession, logoutUser } from './services/authService'
 import {
+  POPULAR_INDIAN_CITIES,
   buildCustomCity,
   loadCustomCities,
   saveCustomCities,
 } from './services/citySearchService'
-import { ensureAnonymousPlayer } from './services/firebase'
+import {
+  ensureAnonymousPlayer,
+  isFirebaseConfigured,
+  watchAuthState,
+} from './services/firebase'
 import {
   buildDefaultLeaderboard,
   flushMissionBatch,
@@ -139,21 +144,12 @@ function App() {
   const [pendingEvents, setPendingEvents] = useState([])
   const [isSyncing, setIsSyncing] = useState(false)
   const [syncMessage, setSyncMessage] = useState('')
+  const activePlayableCityId = sessionUser?.cityId || selectedCityId
+  const lastHurdleSeenRef = useRef('')
 
+  // Subscribe to leaderboards ONCE on mount (avoids duplicate Firestore reads on login/logout).
   useEffect(() => {
     let active = true
-    if (!sessionUser) {
-      ensureAnonymousPlayer()
-        .then((info) => {
-          if (active) setPlayer(info)
-        })
-        .catch(() => {
-          if (active) {
-            setPlayer({ uid: 'local-guest', label: 'Guest (Local)', mode: 'local' })
-          }
-        })
-    }
-
     const unsubscribe = subscribeToLeaderboard(CITIES, (payload) => {
       if (!active) return
       setLeaderboardEntries({
@@ -168,27 +164,86 @@ function App() {
       active = false
       unsubscribe()
     }
+  }, [])
+
+  // Keep Firebase Auth state & stored session synchronized cleanly (prevents stale/expired sessions).
+  useEffect(() => {
+    let active = true
+    if (!isFirebaseConfigured) {
+      if (!sessionUser) {
+        setPlayer({ uid: 'local-guest', label: 'Guest (Local)', mode: 'local' })
+      }
+      return undefined
+    }
+
+    const unsubAuth = watchAuthState((fbUser) => {
+      if (!active) return
+      if (!fbUser) {
+        if (sessionUser?.mode === 'firebase') {
+          logoutUser()
+          setSessionUser(null)
+          setPendingEvents([])
+        }
+        ensureAnonymousPlayer()
+          .then((info) => {
+            if (active) setPlayer(info)
+          })
+          .catch(() => {
+            if (active) setPlayer({ uid: 'local-guest', label: 'Guest (Local)', mode: 'local' })
+          })
+      } else if (fbUser.isAnonymous) {
+        setPlayer({
+          uid: fbUser.uid,
+          label: `Citizen #${fbUser.uid.slice(0, 6)}`,
+          mode: 'firebase',
+        })
+      } else if (sessionUser?.mode === 'firebase' && sessionUser.uid !== fbUser.uid) {
+        logoutUser()
+        setSessionUser(null)
+        setPendingEvents([])
+      }
+    })
+
+    return () => {
+      active = false
+      unsubAuth()
+    }
   }, [sessionUser])
 
+  // Ensure a returning user's custom Home City is recreated if missing on initial mount.
+  useEffect(() => {
+    if (sessionUser?.cityId && !existingCityIds.has(sessionUser.cityId)) {
+      ensureCityCreatedFromSession(sessionUser)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionUser?.cityId, existingCityIds])
+
   // Auto-hurdles only target the player's own Home City (or active city when guest).
-  const activePlayableCityId = sessionUser?.cityId || selectedCityId
   useEffect(() => {
     const timer = setInterval(() => {
       setCityStates((prev) => {
         const cur = prev[activePlayableCityId]
         if (!cur || (cur.activeHurdles?.length || 0) >= 3) return prev
         const res = spawnDirtHurdle(cur)
-        spawnPopup(
-          `${res.hurdle.icon} Auto Hurdle: ${res.hurdle.title} in ${cur.name}!`,
-          'bad',
-          '24%',
-        )
         return { ...prev, [activePlayableCityId]: res.city }
       })
     }, AUTO_HURDLE_INTERVAL_MS)
 
     return () => clearInterval(timer)
   }, [activePlayableCityId])
+
+  // Trigger auto-hurdle popup cleanly as a side effect (pure under React StrictMode!).
+  useEffect(() => {
+    const cur = cityStates[activePlayableCityId]
+    const latest = cur?.activeHurdles?.[cur.activeHurdles.length - 1]
+    if (!latest || latest.instanceId === lastHurdleSeenRef.current) return
+    lastHurdleSeenRef.current = latest.instanceId
+    spawnPopup(
+      `${latest.icon} Auto Hurdle: ${latest.title} in ${cur.name}!`,
+      'bad',
+      '24%',
+    )
+  }, [cityStates, activePlayableCityId])
 
   const liveCities = allBaseCities.map((city) => cityStates[city.id] || resetCityState(city))
   const selectedCity = cityStates[selectedCityId] || liveCities[0] || null
@@ -317,6 +372,9 @@ function App() {
   async function handleLogout() {
     await logoutUser()
     setSessionUser(null)
+    setPendingEvents([])
+    setSyncMessage('')
+    setActiveGame('hub')
     playClick()
     spawnPopup('Logged out safely!', 'horn', '26%')
   }
@@ -469,6 +527,28 @@ function App() {
 
   function handleSelectCity(cityId) {
     playClick()
+    // If clicking a remote player's custom city from the national leaderboard, materialize a view entry!
+    if (!existingCityIds.has(cityId) && leaderboardEntries[cityId]) {
+      const boardEntry = leaderboardEntries[cityId]
+      const catalogMatch = POPULAR_INDIAN_CITIES.find(
+        (c) => c.name.toLowerCase() === (boardEntry.name || '').toLowerCase(),
+      )
+      const previewCity = buildCustomCity({
+        name: boardEntry.name || cityId,
+        state: boardEntry.state || catalogMatch?.state || 'India',
+        nickname: catalogMatch?.nickname || 'Swachh City',
+        lat: catalogMatch?.lat ?? 22.5,
+        lng: catalogMatch?.lng ?? 79.0,
+        landmark: catalogMatch?.landmark || `${boardEntry.name || cityId} Heritage Square`,
+      })
+      previewCity.stats.cleanlinessScore = boardEntry.cleanlinessScore ?? previewCity.stats.cleanlinessScore
+      previewCity.level = boardEntry.level ?? previewCity.level
+      setCustomCities((prev) => (prev.some((c) => c.id === previewCity.id) ? prev : [...prev, previewCity]))
+      setCityStates((prev) => ({
+        ...prev,
+        [previewCity.id]: prev[previewCity.id] || resetCityState(previewCity),
+      }))
+    }
     setSelectedCityId(cityId)
     // If inspecting another city while logged in, switch to read-only 3D City Hub view!
     if (sessionUser && cityId !== sessionUser.cityId) {
@@ -509,6 +589,11 @@ function App() {
 
   async function handleSyncBatch() {
     if (!pendingEvents.length || isSyncing) return
+    if (leaderboardMode === 'firebase' && !sessionUser) {
+      playClick()
+      setShowAuthModal(true)
+      return
+    }
     setIsSyncing(true)
     setSyncMessage('')
     try {
@@ -527,10 +612,12 @@ function App() {
       setSyncMessage(
         `Synced ${result.syncedCount} game${result.syncedCount === 1 ? '' : 's'} to City & Citizen rankings${result.mode === 'firebase' ? ' (Firebase)!' : ' (local preview).'}`,
       )
-    } catch {
+    } catch (err) {
       playFail()
       triggerShake()
-      setSyncMessage('Could not sync right now — your scores remain queued safely.')
+      setSyncMessage(
+        err?.message || 'Could not sync right now — your scores remain queued safely.',
+      )
     } finally {
       setIsSyncing(false)
     }

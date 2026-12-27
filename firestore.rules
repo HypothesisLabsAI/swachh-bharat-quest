@@ -3,26 +3,114 @@ rules_version = '2';
 // Security Rules for Swachh Bharat Quest (Firebase Spark Plan).
 // Paste in: Firebase Console -> Firestore Database -> Rules
 // Production note: For true server-side anti-cheat on scores, move leaderboard
-// writes behind a Firebase Cloud Function / trusted backend (Spark Plan uses
-// client-auth + schema validation below).
+// writes behind a Firebase Cloud Function / trusted backend (Spark Plan enforces
+// non-anonymous auth + per-city / per-user key locks + monotonic schema checks).
 service cloud.firestore {
   match /databases/{database}/documents {
+    function isRegisteredCitizen() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider != 'anonymous'
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function callerProfile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function validCityEntry(entry, expectedCityId) {
+      return entry is map
+        && entry.id == expectedCityId
+        && entry.name is string
+        && entry.name.size() >= 1
+        && entry.cleanlinessScore is number
+        && entry.cleanlinessScore >= 0
+        && entry.cleanlinessScore <= 100
+        && entry.level is int
+        && entry.level >= 1
+        && entry.level <= 50
+        && entry.missionsCompleted is int
+        && entry.missionsCompleted >= 0
+        && entry.citizenPoints is int
+        && entry.citizenPoints >= 0;
+    }
+
+    function validUserEntry(entry, expectedUserId) {
+      return entry is map
+        && entry.userId == expectedUserId
+        && entry.totalScore is int
+        && entry.totalScore >= 0
+        && entry.gamesPlayed is int
+        && entry.gamesPlayed >= 0
+        && (!(entry.keys().hasAny(['gameBests'])) || entry.gameBests is map);
+    }
+
     // Public read of single-document national city & user leaderboards.
-    // Writes require an authenticated user and valid top-level schema.
+    // Writes require a registered (non-anonymous) citizen and ONLY allow updating
+    // the caller's own Home City / own User ID with monotonic non-decreasing totals.
     match /leaderboards/national {
       allow read: if true;
-      allow write: if request.auth != null
+      allow create: if isRegisteredCitizen()
         && request.resource.data.keys().hasOnly(['cities', 'updatedAt'])
         && request.resource.data.cities is map
-        && request.resource.data.updatedAt is timestamp;
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.cities.keys().hasOnly([callerProfile().cityId])
+        && validCityEntry(
+          request.resource.data.cities[callerProfile().cityId],
+          callerProfile().cityId,
+        );
+      allow update: if isRegisteredCitizen()
+        && request.resource.data.keys().hasOnly(['cities', 'updatedAt'])
+        && request.resource.data.cities is map
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.cities.diff(resource.data.cities).affectedKeys().hasOnly([callerProfile().cityId])
+        && request.resource.data.cities.keys().hasAll(resource.data.cities.keys())
+        && validCityEntry(
+          request.resource.data.cities[callerProfile().cityId],
+          callerProfile().cityId,
+        )
+        && (
+          !(resource.data.cities.keys().hasAny([callerProfile().cityId]))
+          || (
+            request.resource.data.cities[callerProfile().cityId].citizenPoints
+              >= resource.data.cities[callerProfile().cityId].citizenPoints
+            && request.resource.data.cities[callerProfile().cityId].missionsCompleted
+              >= resource.data.cities[callerProfile().cityId].missionsCompleted
+          )
+        );
+      allow delete: if false;
     }
 
     match /leaderboards/users {
       allow read: if true;
-      allow write: if request.auth != null
+      allow create: if isRegisteredCitizen()
         && request.resource.data.keys().hasOnly(['users', 'updatedAt'])
         && request.resource.data.users is map
-        && request.resource.data.updatedAt is timestamp;
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.users.keys().hasOnly([callerProfile().userId])
+        && validUserEntry(
+          request.resource.data.users[callerProfile().userId],
+          callerProfile().userId,
+        );
+      allow update: if isRegisteredCitizen()
+        && request.resource.data.keys().hasOnly(['users', 'updatedAt'])
+        && request.resource.data.users is map
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.users.diff(resource.data.users).affectedKeys().hasOnly([callerProfile().userId])
+        && request.resource.data.users.keys().hasAll(resource.data.users.keys())
+        && validUserEntry(
+          request.resource.data.users[callerProfile().userId],
+          callerProfile().userId,
+        )
+        && (
+          !(resource.data.users.keys().hasAny([callerProfile().userId]))
+          || (
+            request.resource.data.users[callerProfile().userId].totalScore
+              >= resource.data.users[callerProfile().userId].totalScore
+            && request.resource.data.users[callerProfile().userId].gamesPlayed
+              >= resource.data.users[callerProfile().userId].gamesPlayed
+          )
+        );
+      allow delete: if false;
     }
 
     // Reserve unique lowercase user_id slugs once; prevent hijacking AND bulk scraping.
@@ -30,6 +118,7 @@ service cloud.firestore {
       allow get: if true;
       allow list: if false;
       allow create: if request.auth != null
+        && request.auth.token.firebase.sign_in_provider != 'anonymous'
         && userId.matches('^[a-z0-9_]{3,20}$')
         && !exists(/databases/$(database)/documents/usernames/$(userId))
         && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
@@ -43,14 +132,18 @@ service cloud.firestore {
     match /users/{uid} {
       allow read: if request.auth != null && request.auth.uid == uid;
       allow create: if request.auth != null
+        && request.auth.token.firebase.sign_in_provider != 'anonymous'
         && request.auth.uid == uid
         && request.resource.data.uid == request.auth.uid
+        && request.resource.data.userId is string
+        && request.resource.data.userId.matches('^[a-z0-9_]{3,20}$')
         && request.resource.data.cityId is string
         && request.resource.data.cityId.size() >= 2
         && request.resource.data.cityId.size() <= 40;
       allow update: if request.auth != null
         && request.auth.uid == uid
         && request.resource.data.uid == resource.data.uid
+        && request.resource.data.userId == resource.data.userId
         && request.resource.data.cityId == resource.data.cityId;
       allow delete: if false;
     }

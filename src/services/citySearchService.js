@@ -38,11 +38,16 @@ export function hashString(str = '') {
 }
 
 export function slugifyCity(name = '') {
-  return name
+  const cleanName = String(name).trim()
+  if (!cleanName) return ''
+  const slug = cleanName
     .toLowerCase()
-    .trim()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
+    .slice(0, 40)
+    .replace(/-+$/g, '')
+  if (slug.length >= 2) return slug
+  return `city-${hashString(cleanName.toLowerCase())}`.slice(0, 40)
 }
 
 // Convert any searched Indian location into a full playable city object (zero budgets!).
@@ -55,7 +60,7 @@ export function buildCustomCity({ name, state, nickname, lat, lng, landmark }) {
   const publicParticipation = 40 + ((seed >>> 6) % 35)
   const population = 400000 + ((seed % 90) * 100000)
 
-  const id = slugifyCity(cleanName) || `city-${seed}`
+  const id = slugifyCity(cleanName)
 
   return {
     id,
@@ -139,12 +144,12 @@ export async function searchIndianCities(rawQuery) {
     return { results: cache[lower], source: 'cache' }
   }
 
-  // Respect OSM 1 req/sec rate limit
-  const elapsed = Date.now() - lastOsmRequestAt
-  if (elapsed < 1100) {
-    await new Promise((resolve) => setTimeout(resolve, 1100 - elapsed))
+  // Respect OSM 1 req/sec rate limit (reserve slot BEFORE awaiting to avoid races)
+  const waitMs = Math.max(0, 1100 - (Date.now() - lastOsmRequestAt))
+  lastOsmRequestAt = Date.now() + waitMs
+  if (waitMs > 0) {
+    await new Promise((resolve) => setTimeout(resolve, waitMs))
   }
-  lastOsmRequestAt = Date.now()
 
   const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query + ', India')}&format=json&addressdetails=1&limit=5&countrycodes=in`
   const response = await fetch(url, {
@@ -178,8 +183,13 @@ export async function searchIndianCities(rawQuery) {
     })
     .filter((c) => Number.isFinite(c.lat) && Number.isFinite(c.lng))
 
-  cache[lower] = mapped
-  writeSearchCache(cache)
+  // Only cache non-empty results and keep cache bounded to 40 queries.
+  if (mapped.length > 0) {
+    const keys = Object.keys(cache)
+    if (keys.length >= 40) delete cache[keys[0]]
+    cache[lower] = mapped
+    writeSearchCache(cache)
+  }
 
   return { results: mapped, source: 'osm' }
 }

@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app'
-import { getAuth, signInAnonymously } from 'firebase/auth'
+import { getAuth, onAuthStateChanged, signInAnonymously } from 'firebase/auth'
 import { getFirestore } from 'firebase/firestore'
 
 // Read free Firebase Spark Plan keys from Vite environment variables (.env.local).
@@ -54,6 +54,12 @@ export async function ensureAnonymousPlayer() {
     label: `Citizen #${credential.user.uid.slice(0, 6)}`,
     mode: 'firebase',
   }
+}
+
+// Subscribe cleanly to Firebase Auth state changes so expired/mismatched sessions are caught.
+export function watchAuthState(callback) {
+  if (!isFirebaseConfigured || !auth) return () => {}
+  return onAuthStateChanged(auth, callback)
 }
 
 export { app, auth, db }

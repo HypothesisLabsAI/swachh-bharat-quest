@@ -1,4 +1,9 @@
-import { doc, onSnapshot, serverTimestamp, writeBatch } from 'firebase/firestore'
+import {
+  doc,
+  onSnapshot,
+  runTransaction,
+  serverTimestamp,
+} from 'firebase/firestore'
 import { db, isFirebaseConfigured } from './firebase'
 import { getLevelProgressFromXp, getStarterXpForScore } from '../engine/progressionEngine'
 
@@ -229,28 +234,146 @@ export async function flushMissionBatch({
     }
   }
 
-  const batch = writeBatch(db)
-  batch.set(doc(db, 'players', uid, 'batches', `${Date.now()}`), {
-    events: acceptedEvents,
-    eventCount: acceptedEvents.length,
-    createdAt: serverTimestamp(),
-  })
-
-  batch.set(
-    doc(db, ...CITY_BOARD_PATH),
-    { cities: updatedCityUpdates, updatedAt: serverTimestamp() },
-    { merge: true },
-  )
-
-  if (Object.keys(updatedUserUpdates).length > 0) {
-    batch.set(
-      doc(db, ...USER_BOARD_PATH),
-      { users: updatedUserUpdates, updatedAt: serverTimestamp() },
-      { merge: true },
-    )
+  // In live Firebase mode, only signed-in registered citizens may write to global boards!
+  if (!sessionUser?.userId || !sessionUser?.cityId || sessionUser.mode !== 'firebase') {
+    throw new Error('Please register or sign in to sync scores to Firebase rankings.')
   }
 
-  await batch.commit()
+  const targetCityId = sessionUser.cityId
+  const targetUserId = sessionUser.userId
+  const cityUpdateDelta = updatedCityUpdates[targetCityId]
+  const userUpdateDelta = updatedUserUpdates[targetUserId]
+  if (!cityUpdateDelta || !userUpdateDelta) {
+    return {
+      entries: currentEntries,
+      users: currentUsers,
+      syncedCount: 0,
+      mode: 'firebase',
+    }
+  }
+
+  // Sum deltas from acceptedEvents for transactional merge with authoritative server state!
+  let deltaPoints = 0
+  let maxCleanliness = 0
+  let maxLevel = 1
+  let latestLabel = cityUpdateDelta.levelLabel
+  const batchGameBests = {}
+
+  for (const event of acceptedEvents) {
+    const pts = Math.max(0, Math.round(event.points || 0))
+    deltaPoints += pts
+    maxCleanliness = Math.max(maxCleanliness, event.cleanlinessScore || 0)
+    maxLevel = Math.max(maxLevel, event.level || 1)
+    if (event.levelLabel) latestLabel = event.levelLabel
+    batchGameBests[event.type] = Math.max(batchGameBests[event.type] || 0, pts)
+  }
+
+  const cityBoardRef = doc(db, ...CITY_BOARD_PATH)
+  const userBoardRef = doc(db, ...USER_BOARD_PATH)
+  const batchId = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
+  const batchRef = doc(db, 'players', uid, 'batches', batchId)
+
+  const txResult = await runTransaction(db, async (tx) => {
+    // 1. Read authoritative server state first (prevents concurrent overwrite races!)
+    const [citySnap, userSnap] = await Promise.all([
+      tx.get(cityBoardRef),
+      tx.get(userBoardRef),
+    ])
+
+    const serverCities = citySnap.exists() ? citySnap.data().cities || {} : {}
+    const serverUsers = userSnap.exists() ? userSnap.data().users || {} : {}
+
+    const prevServerCity = serverCities[targetCityId] || {
+      id: targetCityId,
+      name: sessionUser.cityName || cityUpdateDelta.name,
+      state: sessionUser.cityState || cityUpdateDelta.state || 'India',
+      cleanlinessScore: maxCleanliness,
+      level: maxLevel,
+      levelLabel: latestLabel,
+      missionsCompleted: 0,
+      citizenPoints: 0,
+    }
+
+    const mergedCity = {
+      ...prevServerCity,
+      id: targetCityId,
+      name: prevServerCity.name || sessionUser.cityName || targetCityId,
+      state: prevServerCity.state || sessionUser.cityState || 'India',
+      cleanlinessScore: Math.round(
+        Math.max(0, Math.min(100, Math.max(prevServerCity.cleanlinessScore || 0, maxCleanliness))),
+      ),
+      level: Math.round(Math.max(1, Math.min(50, Math.max(prevServerCity.level || 1, maxLevel)))),
+      levelLabel: latestLabel || prevServerCity.levelLabel,
+      missionsCompleted: Math.round((prevServerCity.missionsCompleted || 0) + acceptedEvents.length),
+      citizenPoints: Math.round((prevServerCity.citizenPoints || 0) + deltaPoints),
+      updatedAt: new Date().toISOString(),
+    }
+
+    const prevServerUser = serverUsers[targetUserId] || {
+      userId: targetUserId,
+      fullName: sessionUser.fullName || targetUserId,
+      cityId: targetCityId,
+      cityName: sessionUser.cityName || targetCityId,
+      totalScore: 0,
+      gamesPlayed: 0,
+      gameBests: {},
+    }
+
+    const mergedBests = { ...(prevServerUser.gameBests || {}) }
+    for (const [gameType, bestPts] of Object.entries(batchGameBests)) {
+      mergedBests[gameType] = Math.max(mergedBests[gameType] || 0, bestPts)
+    }
+
+    const mergedUser = {
+      ...prevServerUser,
+      userId: targetUserId,
+      fullName: prevServerUser.fullName || sessionUser.fullName || targetUserId,
+      cityId: targetCityId,
+      cityName: sessionUser.cityName || prevServerUser.cityName || targetCityId,
+      totalScore: Math.round((prevServerUser.totalScore || 0) + deltaPoints),
+      gamesPlayed: Math.round((prevServerUser.gamesPlayed || 0) + acceptedEvents.length),
+      gameBests: mergedBests,
+      updatedAt: new Date().toISOString(),
+    }
+
+    // 2. Write batch history + city board + user board atomically inside transaction
+    tx.set(batchRef, {
+      events: acceptedEvents,
+      eventCount: acceptedEvents.length,
+      createdAt: serverTimestamp(),
+    })
+
+    if (citySnap.exists()) {
+      tx.set(
+        cityBoardRef,
+        { cities: { [targetCityId]: mergedCity }, updatedAt: serverTimestamp() },
+        { merge: true },
+      )
+    } else {
+      tx.set(cityBoardRef, {
+        cities: { [targetCityId]: mergedCity },
+        updatedAt: serverTimestamp(),
+      })
+    }
+
+    if (userSnap.exists()) {
+      tx.set(
+        userBoardRef,
+        { users: { [targetUserId]: mergedUser }, updatedAt: serverTimestamp() },
+        { merge: true },
+      )
+    } else {
+      tx.set(userBoardRef, {
+        users: { [targetUserId]: mergedUser },
+        updatedAt: serverTimestamp(),
+      })
+    }
+
+    return { mergedCity, mergedUser }
+  })
+
+  nextEntries[targetCityId] = txResult.mergedCity
+  nextUsers[targetUserId] = txResult.mergedUser
 
   return {
     entries: nextEntries,

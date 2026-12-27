@@ -26,13 +26,16 @@ Act as a patient, step-by-step coding mentor. The developer is a beginner buildi
 
 ## Current Status & Resume Point
 - **Last Updated:** 2026-12-27
-- **Active Branch:** `main` (audit fix sprint from `fix/audit-security-and-mobile` merged and pushed to `origin/main`).
+- **Active Branch:** `main` (P0 Firebase security & concurrency sprint from `fix/firebase-p0-hardening` merged and pushed to `origin/main`; `.env.local` remains safely gitignored).
 - **Git State:** Clean on `main`; Vercel auto-deploys from `origin/main`.
-- **Verified:**
-  - `npm run build` passed cleanly (`110 modules`, main chunk `289.29 kB` / `90.90 kB` gzip).
-  - Node zero-score guard script passed for all 6 games (`defense0`, `kachra0`, `nala0`, `civic0`, `race0`, `traffic0` → `65%`, `0 stars`; `defenseWin` → `73%`, `1 star`).
-  - Live browser verification on `http://localhost:5173/` across **Desktop (`1280×800`)** and **Mobile (`390×844`)** passed **13/13 checks** with zero console/overlay errors: `Help` collapsed by default, consistent `L1–L50` levels (`Starter Ward` tier label), prominent `Browser-Only Local Preview` notice, all 8 cities framed in `IndiaMap` with legend below, scrollable `AuthModal` with independent `Confirm Password` Show/Hide toggle, zero-score `Chappal & Challan` awards `0 XP`/`0 stars`, `Batti Tod Mat` drive bar below canvas, `Galli Race 3D` minimap anchored above mobile touch bar (`25.6px` clearance) and hidden on intro screen, single-row scrollable mobile tabs, and mobile card layout for `Rankings & Leaderboards`.
-- **Live URL:** `https://swachh-bharat-quest.vercel.app/` (auto-deploys from `main`).
-- **Next Steps:**
-  1. Optional: configure real `.env.local` Firebase keys (and mirror them in Vercel **Settings → Environment Variables**) for live multi-user cloud auth & leaderboards, and paste the tightened `firestore.rules` into Firebase Console.
-  2. Future community PR ideas: custom Indian meme soundboard mixer, more starter cities (`src/data/cities/*.json`), more scenarios in `Swachh Tamasha`, and Vitest unit tests.
+- **Live Cloud Infrastructure:**
+  - **Firebase Spark Plan project:** `swachh-bharat-quest` (`asia-south1` Mumbai, Auth `Email/Password` + `Anonymous`, `swachh-web`, `swachh-bharat-quest.vercel.app` Authorized Domain, hardened P0 `firestore.rules` published cleanly with 0 warnings/errors).
+  - **Vercel Production (`https://swachh-bharat-quest.vercel.app/`):** Auto-deploying `main` with `Live · Firebase`, hardened CSP headers, Firestore `runTransaction`, and `Login to Sync`.
+- **Verified (P0 Security & Concurrency Sprint):**
+  - `npm run build` passed (`110 modules`, `818ms`, main chunk `293.46 kB` / `92.18 kB` gzip).
+  - `slugifyCity()` / `buildCustomCity()` verified on Hindi `"जयपुर"` (`city-2226019910`), long names (`len: 40`), and `""`.
+  - Live `http://localhost:5173/` **5/5 PASS** (`0` console errors, `0/41` failed requests): Guest `Login to Sync (1)` → `@studio_qa_7394` login → Firestore `runTransaction` sync (`Jaipur` `500 → 1000` pts / `1 → 2` games, `@studio_qa_7394` `500 → 1000`) → Logout clears `pendingEvents` (`All Synced`).
+- **Next Steps (from Virtual Studio Board):**
+  1. **P1 (Balance & Fairness):** Fix `MayorRank` cap (`3★` single-city limit), make auto-hurdles reward `+75 Bounty XP` (pause mid-game), smooth `L25–L50` XP curve, and persist/hydrate `cityStates`.
+  2. **P2 (Arcade Feel & WebGL Fixes):** Dispose Three.js geometries/materials/textures cleanly, fix `1.9:1` mobile canvas aspect ratio, upgrade `Gaadiwala Aaya!`, `Nala Safai Rush`, `Swachh Tamasha`, `Chappal & Challan`, and add procedural `soundEngine.js` desi foley.
+  3. **P3 (Growth & Docs):** Add `npm run validate:cities`, Player FAQ in `README.md`, and Hinglish Shehar-vs-Shehar viral sharing.
