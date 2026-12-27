@@ -31,6 +31,7 @@ Act as a patient, step-by-step coding mentor. The developer is a beginner buildi
   - `npm run build` passed cleanly (`110 modules`, `799ms`, main chunk `283.87 kB`).
   - All 18 popular Indian cities verified positive (`0–100`) after fixing signed right-shift (`>>` → `>>>`) in `buildCustomCity()`.
   - Live browser test on `http://localhost:5173/` verified zero console/overlay errors, **no search bar on main dashboard**, registering `@riya_bpl` with searched city **Bhopal** auto-creating its `Mera Shehar 3D` hub, 6 unlocked games, map pin, and leaderboard row, **strict one-city lock** when visiting **Jaipur** (`👀 Visiting Jaipur (View Only)` banner + all 6 game tabs `🔒` + `Back to Bhopal →`), and `Swachh Tamasha` (`400 pts`) syncing **Bhopal** (`#2`) and **`@riya_bpl`** (`🥇 #1`).
+- **Live URL:** `https://swachh-bharat-quest.vercel.app/` (deployed free on Vercel from `main`; HTTP `200`, zero console/network errors).
 - **Next Steps:**
-  1. Optional: configure real `.env.local` Firebase keys for live multi-user cloud auth & leaderboards and deploy `firestore.rules`.
-  2. Deploy free on Vercel (`https://vercel.com/new` → import `HypothesisLabsAI/swachh-bharat-quest`).
+  1. Optional: configure real `.env.local` Firebase keys (and mirror them in Vercel **Settings → Environment Variables**) for live multi-user cloud auth & leaderboards, and deploy `firestore.rules`.
+  2. Future community PR ideas: custom Indian meme soundboard mixer, more starter cities (`src/data/cities/*.json`), more scenarios in `Swachh Tamasha`, and Vitest unit tests.

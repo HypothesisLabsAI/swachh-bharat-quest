@@ -1,5 +1,7 @@
 # Swachh Bharat Quest 🇮🇳
 
+**Play Live:** https://swachh-bharat-quest.vercel.app/
+
 An open-source Indian civic-arcade web game built around real **Swachh Survekshan** cleanliness habits! Register with **your own Indian city**, play **6 fast Hinglish mini-games + an interactive 3D City Hub** inside one unified window, battle **automatic dirt hurdles** across **50 hard levels**, and climb both **City Rankings** and **Top Citizens** leaderboards.
 
 ![React](https://img.shields.io/badge/React-19-046A38?style=flat-square&logo=react)
