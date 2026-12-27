@@ -33,4 +33,4 @@ Act as a patient, step-by-step coding mentor. The developer is a beginner buildi
   - Live browser test on `http://localhost:5173/` verified zero console/overlay errors, **no search bar on main dashboard**, registering `@riya_bpl` with searched city **Bhopal** auto-creating its `Mera Shehar 3D` hub, 6 unlocked games, map pin, and leaderboard row, **strict one-city lock** when visiting **Jaipur** (`👀 Visiting Jaipur (View Only)` banner + all 6 game tabs `🔒` + `Back to Bhopal →`), and `Swachh Tamasha` (`400 pts`) syncing **Bhopal** (`#2`) and **`@riya_bpl`** (`🥇 #1`).
 - **Next Steps:**
   1. Optional: configure real `.env.local` Firebase keys for live multi-user cloud auth & leaderboards and deploy `firestore.rules`.
-  2. Update `README.md` & `CONTRIBUTING.md` and deploy free on Vercel (`https://vercel.com/new` → import `HypothesisLabsAI/swachh-bharat-quest`).
+  2. Deploy free on Vercel (`https://vercel.com/new` → import `HypothesisLabsAI/swachh-bharat-quest`).
