@@ -40,6 +40,47 @@ export const KACHRA_GAADI_ITEMS = [
   { id: 'broken-glass', name: 'Broken Glass Bottle', icon: '🫙', bin: 'hazardous', tip: 'Wrap sharp glass safely for Hazardous collection.' },
 ]
 
+// Tactical data for the Pre-Monsoon Nala Blitz quest.
+export const NALA_CLEAR_THRESHOLD = 40
+export const NALA_MAX_SHIFTS = 4
+
+export const NALA_BLITZ_DRAINS = [
+  { id: 'bazaar-nala', name: 'Main Bazaar Nala', debris: 'Plastic + Litter', blockage: 90 },
+  { id: 'station-underpass', name: 'Station Underpass', debris: 'Heavy Silt', blockage: 75 },
+  { id: 'hospital-culvert', name: 'Hospital Culvert', debris: 'Construction Rubble', blockage: 60 },
+  { id: 'lake-channel', name: 'Lake Overflow Channel', debris: 'Mixed Debris', blockage: 55 },
+]
+
+export const NALA_BLITZ_ACTIONS = [
+  {
+    id: 'manual-crew',
+    label: 'Manual Crew',
+    icon: '🧹',
+    description: 'Clears 30% blockage. Best for Medium-risk drains.',
+    costLakhs: 0,
+    clearAmount: 30,
+    waterBonus: 0,
+  },
+  {
+    id: 'mesh-guard',
+    label: 'Mesh Screen Guard',
+    icon: '🛡️',
+    description: 'Clears 35% + blocks future plastic (+2 Water bonus).',
+    costLakhs: 15,
+    clearAmount: 35,
+    waterBonus: 2,
+  },
+  {
+    id: 'suction-desilter',
+    label: 'Suction Desilter',
+    icon: '🚛',
+    description: 'Heavy machine clears 55%. Best for Critical drains.',
+    costLakhs: 20,
+    clearAmount: 55,
+    waterBonus: 0,
+  },
+]
+
 // Keep every score safely between 0 and 100.
 export function clampScore(value) {
   return Math.max(0, Math.min(100, Math.round(value)))
@@ -233,6 +274,60 @@ export function applyKachraGaadiResult(
   }
 }
 
+// Score a completed Pre-Monsoon Nala Blitz tactical quest.
+export function applyNalaBlitzResult(
+  city,
+  { clearedCount = 0, totalDrains = 4, spentLakhs = 0, waterBonus = 0 },
+) {
+  const safeCost = Math.min(city.stats.budgetLakhs, Math.max(0, spentLakhs))
+
+  let baseEffects
+  let outcome
+
+  if (clearedCount === totalDrains) {
+    baseEffects = {
+      cleanlinessScore: 7,
+      waterConservationScore: 12 + waterBonus,
+      publicParticipation: 5,
+    }
+    outcome = `Cloudburst survived with ZERO waterlogging! All ${totalDrains} storm drains flowed freely.`
+  } else if (clearedCount >= 3) {
+    baseEffects = {
+      cleanlinessScore: 4,
+      waterConservationScore: 8 + waterBonus,
+      publicParticipation: 2,
+    }
+    outcome = `${clearedCount}/${totalDrains} drains cleared before the rain. Only minor puddles slowed traffic.`
+  } else if (clearedCount >= 2) {
+    baseEffects = {
+      cleanlinessScore: 2,
+      waterConservationScore: 4 + waterBonus,
+    }
+    outcome = `${clearedCount}/${totalDrains} drains cleared. Heavy waterlogging hit the un-desilted wards.`
+  } else {
+    baseEffects = {
+      cleanlinessScore: 1,
+      waterConservationScore: 2 + waterBonus,
+    }
+    outcome = `Only ${clearedCount}/${totalDrains} drains cleared. Use the Suction Desilter on Critical drains first!`
+  }
+
+  const { nextStats, lastDecision } = applyEffects(city, safeCost, baseEffects, {
+    type: 'nala-blitz',
+    dilemmaTitle: 'Pre-Monsoon Nala Blitz',
+    choiceLabel: `${clearedCount}/${totalDrains} drains cleared (₹${safeCost}L spent)`,
+    outcome,
+  })
+
+  return {
+    ...city,
+    stats: nextStats,
+    nalaBlitzCompleted: true,
+    nalaBlitzBestCleared: Math.max(city.nalaBlitzBestCleared || 0, clearedCount),
+    lastDecision,
+  }
+}
+
 // Build display-friendly delta items for badges in the UI.
 export function formatEffectList(effects = {}) {
   return Object.entries(effects)
@@ -254,6 +349,8 @@ export function resetCityState(originalCity) {
     landmarkRestored: false,
     kachraGaadiCompleted: false,
     kachraGaadiBestScore: 0,
+    nalaBlitzCompleted: false,
+    nalaBlitzBestCleared: 0,
     lastDecision: null,
   }
 }

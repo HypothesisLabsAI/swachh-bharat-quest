@@ -3,6 +3,7 @@ import { CITIES, getCleanlinessTier } from './data/cities'
 import {
   applyDilemmaChoice,
   applyKachraGaadiResult,
+  applyNalaBlitzResult,
   createInitialCityStates,
   resetCityState,
   restoreLandmark,
@@ -19,12 +20,14 @@ import CityStatsPanel from './components/CityStatsPanel'
 import DilemmaCard from './components/DilemmaCard'
 import LandmarkRestoration from './components/LandmarkRestoration'
 import KachraGaadiQuest from './components/KachraGaadiQuest'
+import NalaBlitzQuest from './components/NalaBlitzQuest'
 import LeaderboardPanel from './components/LeaderboardPanel'
 
 const QUEST_TABS = [
   { id: 'dilemma', label: 'Ward Dilemma' },
   { id: 'landmark', label: 'Landmark' },
   { id: 'kachra', label: '7 AM Kachra Gaadi' },
+  { id: 'nala', label: 'Pre-Monsoon Nala Blitz' },
 ]
 
 function buildMissionEvent(updatedCity, type) {
@@ -123,6 +126,15 @@ function App() {
     queueMission(updated, 'kachra-gaadi')
   }
 
+  function handleNalaBlitzComplete(cityId, result) {
+    const currentCity = cityStates[cityId]
+    if (!currentCity) return
+    const updated = applyNalaBlitzResult(currentCity, result)
+    if (updated === currentCity) return
+    setCityStates((prev) => ({ ...prev, [cityId]: updated }))
+    queueMission(updated, 'nala-blitz')
+  }
+
   function handleResetCity(cityId) {
     const originalCity = CITIES.find((city) => city.id === cityId)
     if (!originalCity) return
@@ -169,6 +181,7 @@ function App() {
     }
     if (tabId === 'landmark') return Boolean(selectedCity.landmarkRestored)
     if (tabId === 'kachra') return Boolean(selectedCity.kachraGaadiCompleted)
+    if (tabId === 'nala') return Boolean(selectedCity.nalaBlitzCompleted)
     return false
   }
 
@@ -246,6 +259,13 @@ function App() {
                 key={selectedCity?.id}
                 city={selectedCity}
                 onComplete={handleKachraGaadiComplete}
+              />
+            )}
+            {activeTab === 'nala' && (
+              <NalaBlitzQuest
+                key={selectedCity?.id}
+                city={selectedCity}
+                onComplete={handleNalaBlitzComplete}
               />
             )}
           </div>

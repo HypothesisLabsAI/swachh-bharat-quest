@@ -248,6 +248,15 @@ function CityStatsPanel({ cities, selectedCity, onSelectCity }) {
               >
                 {selectedCity.kachraGaadiCompleted ? '✓' : '○'} Kachra Gaadi
               </span>
+              <span
+                className={`rounded-full px-2.5 py-0.5 ${
+                  selectedCity.nalaBlitzCompleted
+                    ? 'bg-emerald-india/15 text-emerald-india'
+                    : 'bg-white text-ink/55 border border-cream-warm'
+                }`}
+              >
+                {selectedCity.nalaBlitzCompleted ? '✓' : '○'} Nala Blitz
+              </span>
             </div>
           </div>
         </>
