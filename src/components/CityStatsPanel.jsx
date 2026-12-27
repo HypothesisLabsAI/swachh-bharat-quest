@@ -1,16 +1,36 @@
 import { getCleanlinessTier } from '../data/cities'
 
+// Small badge showing the last change to a stat (e.g. +8 or -8).
+function DeltaBadge({ delta }) {
+  if (!delta) return null
+  const isPositive = delta > 0
+  return (
+    <span
+      className={`ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+        isPositive
+          ? 'bg-emerald-india/15 text-emerald-india'
+          : 'bg-red-100 text-red-700'
+      }`}
+    >
+      {isPositive ? `+${delta}` : delta}
+    </span>
+  )
+}
+
 // Reusable progress bar for percentage-based city stats.
-function StatBar({ label, value, barClass }) {
+function StatBar({ label, value, barClass, delta }) {
   return (
     <div>
       <div className="mb-1 flex items-center justify-between text-xs">
         <span className="font-medium text-ink/75">{label}</span>
-        <span className="font-bold text-ink">{value}/100</span>
+        <span className="flex items-center font-bold text-ink">
+          {value}/100
+          <DeltaBadge delta={delta} />
+        </span>
       </div>
       <div className="h-2 w-full overflow-hidden rounded-full bg-cream-warm">
         <div
-          className={`h-full rounded-full transition-all duration-300 ${barClass}`}
+          className={`h-full rounded-full transition-all duration-500 ${barClass}`}
           style={{ width: `${value}%` }}
         />
       </div>
@@ -26,19 +46,29 @@ function CityStatsPanel({ cities, selectedCity, onSelectCity }) {
   const tier = selectedCity
     ? getCleanlinessTier(selectedCity.stats.cleanlinessScore)
     : null
-  const firstDilemma = selectedCity?.dilemmas?.[0]
+  const lastDeltas = selectedCity?.lastDecision?.deltas || {}
+  const lastCost = selectedCity?.lastDecision?.costLakhs || 0
+  const resolvedCount = cities.filter(
+    (city) => (city.completedDilemmaIds?.length || 0) > 0,
+  ).length
 
   return (
     <aside className="flex flex-col gap-5 rounded-3xl border border-saffron/30 bg-white/95 p-6 shadow-lg">
       {/* Quick city switcher pills */}
       <div>
-        <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-ink/55">
-          Select a City ({cities.length})
-        </p>
+        <div className="mb-2 flex items-center justify-between">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-ink/55">
+            Select a City ({cities.length})
+          </p>
+          <span className="text-[11px] font-semibold text-emerald-india">
+            {resolvedCount}/{cities.length} resolved
+          </span>
+        </div>
         <div className="flex flex-wrap gap-2">
           {cities.map((city) => {
             const cityTier = getCleanlinessTier(city.stats.cleanlinessScore)
             const isActive = selectedCity?.id === city.id
+            const isResolved = (city.completedDilemmaIds?.length || 0) > 0
             return (
               <button
                 key={city.id}
@@ -55,6 +85,11 @@ function CityStatsPanel({ cities, selectedCity, onSelectCity }) {
                   style={{ backgroundColor: cityTier.color }}
                 />
                 {city.name}
+                {isResolved && (
+                  <span aria-label="Dilemma resolved" className="text-[10px]">
+                    ✓
+                  </span>
+                )}
               </button>
             )
           })}
@@ -87,14 +122,19 @@ function CityStatsPanel({ cities, selectedCity, onSelectCity }) {
                 <span className="text-xs font-bold uppercase tracking-wider text-ink/60">
                   Cleanliness Score
                 </span>
-                <span className={`text-3xl font-extrabold ${tier.textClass}`}>
-                  {selectedCity.stats.cleanlinessScore}
-                  <span className="text-sm font-semibold text-ink/45">/100</span>
+                <span className="flex items-center">
+                  <span className={`text-3xl font-extrabold ${tier.textClass}`}>
+                    {selectedCity.stats.cleanlinessScore}
+                    <span className="text-sm font-semibold text-ink/45">
+                      /100
+                    </span>
+                  </span>
+                  <DeltaBadge delta={lastDeltas.cleanlinessScore} />
                 </span>
               </div>
               <div className="h-3 w-full overflow-hidden rounded-full bg-cream-warm">
                 <div
-                  className={`h-full rounded-full transition-all duration-300 ${tier.barClass}`}
+                  className={`h-full rounded-full transition-all duration-500 ${tier.barClass}`}
                   style={{ width: `${selectedCity.stats.cleanlinessScore}%` }}
                 />
               </div>
@@ -107,16 +147,19 @@ function CityStatsPanel({ cities, selectedCity, onSelectCity }) {
               label="Waste Segregation"
               value={selectedCity.stats.wasteSegregationRate}
               barClass="bg-emerald-soft"
+              delta={lastDeltas.wasteSegregationRate}
             />
             <StatBar
               label="Water Conservation"
               value={selectedCity.stats.waterConservationScore}
               barClass="bg-sky-600"
+              delta={lastDeltas.waterConservationScore}
             />
             <StatBar
-              label="Civic Participation"
+              label="Civic Sense"
               value={selectedCity.stats.publicParticipation}
               barClass="bg-saffron-deep"
+              delta={lastDeltas.publicParticipation}
             />
           </div>
 
@@ -132,29 +175,31 @@ function CityStatsPanel({ cities, selectedCity, onSelectCity }) {
               <p className="text-[11px] font-medium text-ink/60">
                 Municipal Budget
               </p>
-              <p className="text-lg font-extrabold text-emerald-india">
+              <p className="flex flex-wrap items-center text-lg font-extrabold text-emerald-india">
                 ₹{selectedCity.stats.budgetLakhs}L
+                {lastCost > 0 && (
+                  <span className="ml-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                    -₹{lastCost}L
+                  </span>
+                )}
               </p>
             </div>
           </div>
 
-          {/* Preview of upcoming civic dilemma (playable in Milestone 2) */}
-          {firstDilemma && (
-            <div className="rounded-2xl border border-saffron/40 bg-saffron/10 p-4">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-saffron-deep mb-1">
-                Upcoming Ward Dilemma · {firstDilemma.category}
-              </p>
-              <h3 className="text-sm font-bold text-ink">
-                {firstDilemma.title}
-              </h3>
-              <p className="mt-1 text-xs text-ink/75 leading-relaxed">
-                {firstDilemma.description}
-              </p>
-              <p className="mt-2.5 text-[11px] font-semibold text-emerald-india">
-                Interactive decision cards unlock in Milestone 2.
-              </p>
-            </div>
-          )}
+          <div className="rounded-2xl border border-cream-warm bg-cream/50 px-4 py-3 text-xs text-ink/70 leading-relaxed">
+            {selectedCity.lastDecision ? (
+              <span>
+                Decision applied! Marker color and stats reflect your latest
+                choice for <strong className="text-ink">{selectedCity.name}</strong>.
+              </span>
+            ) : (
+              <span>
+                Play the <strong className="text-ink">Ward Panchayat Dilemma</strong>{' '}
+                below the map to see Cleanliness, Civic Sense, and Budget update
+                live.
+              </span>
+            )}
+          </div>
         </>
       ) : (
         <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-saffron/40 bg-cream/60 p-8 text-center">

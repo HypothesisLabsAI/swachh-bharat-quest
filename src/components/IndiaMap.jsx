@@ -13,7 +13,7 @@ const INDIA_BOUNDS = [
 
 function IndiaMap({ cities, selectedCityId, onSelectCity }) {
   return (
-    <div className="relative h-[440px] lg:h-[580px] w-full overflow-hidden rounded-3xl border border-saffron/30 bg-white shadow-lg">
+    <div className="relative h-[380px] lg:h-[430px] w-full overflow-hidden rounded-3xl border border-saffron/30 bg-white shadow-lg">
       <MapContainer
         center={INDIA_CENTER}
         zoom={5}
