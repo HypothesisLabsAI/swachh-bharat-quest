@@ -1,0 +1,19 @@
+rules_version = '2';
+
+// Sample Firestore Security Rules for Swachh Bharat Quest (Firebase Spark Plan).
+// Paste these in: Firebase Console -> Firestore Database -> Rules
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Anyone can read the single-document national city leaderboard.
+    // Signed-in players (including anonymous auth) can merge city updates.
+    match /leaderboards/national {
+      allow read: if true;
+      allow write: if request.auth != null;
+    }
+
+    // Each anonymous player can only read and write their own mission history.
+    match /players/{userId}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+  }
+}

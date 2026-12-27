@@ -20,27 +20,31 @@ Act as a patient, step-by-step coding mentor. The developer is a beginner buildi
 - [x] **Milestone 1:** Interactive India map (`src/components/IndiaMap.jsx`) using `react-leaflet` with 4 starter cities (`jaipur.json`, `indore.json`, `varanasi.json`, `pune.json`), color-coded markers, and a clickable city stats side panel.
 - [x] **Milestone 2:** Core Cleanliness Engine (`src/engine/cleanlinessEngine.js`) + playable **Ward Panchayat Dilemma** decision-card quest that updates Cleanliness, Civic Sense, and Budget.
 - [x] **Milestone 3:** 5-Level visual progression, **Swachhata Landmark Restoration**, and a tactical **7 AM Kachra Gaadi** or **Pre-Monsoon Nala Blitz** quest.
-- [ ] **Milestone 4:** Firebase Spark Plan integration (anonymous auth, batched mission writes, and a live single-document national city leaderboard).
+- [x] **Milestone 4:** Firebase Spark Plan integration (anonymous auth, batched mission writes, and a live single-document national city leaderboard).
 - [ ] **Milestone 5:** Polish `README.md`, write `CONTRIBUTING.md` (how to add a city via PR), and deploy free on Vercel or Firebase Hosting.
 
 ## Current Status & Resume Point
 - **Last Updated:** 2026-12-27
-- **Active Branch:** Ready to start **Milestone 4** on `feat/firebase-leaderboard` (branched from `main` after merging Milestones 0, 1, 2, and 3).
-- **Git State:** Milestones 0, 1, 2, and 3 are committed, merged into `main`, and pushed to `origin/main`.
+- **Active Branch:** Ready to start **Milestone 5** on `docs/readme-contributing-deploy` (branched from `main` after merging Milestones 0–4).
+- **Git State:** Milestones 0, 1, 2, 3, and 4 are committed, merged into `main`, and pushed to `origin/main`.
 - **Verified:**
-  - `npm run build` passes cleanly (`69 modules`).
-  - `cleanlinessEngine.js` checks pass (`Jaipur`: `68 → 76 → 85 → 93`, landmark unlock/restore, EV tipper scoring, reset).
-  - Live browser test on `http://localhost:5173/` confirmed zero console errors, all 5 levels on map legend & stepper, Jaipur Stage 0 → 1 → 2 landmark SVG restoration (`L5 Swachh Champion`), and **7 AM Kachra Gaadi** timed sorting quest (`3/4` sorted, tips, live stats & budget updates).
+  - `npm install firebase` succeeded (`0 vulnerabilities`).
+  - `npm run build` passes cleanly (`90 modules`).
+  - Live browser test on `http://localhost:5173/` (after restarting Vite with `--force`) confirmed zero console/overlay errors, `Preview · Local Mode` leaderboard, queuing 2 Jaipur missions, `Sync Batch (2)` flushing in 1 batched write (`Jaipur` climbed `#3 → #2`, `85/100`, `L5`, `2` missions, `1` landmark), `localStorage` persistence across reload, and `Reset Board`.
 - **Current Architecture & Key Files:**
-  - `src/data/cities/*.json` — modular city data (`jaipur.json`, `indore.json`, `varanasi.json`, `pune.json`) with `coordinates`, `stats` (`population`, `cleanlinessScore`, `wasteSegregationRate`, `waterConservationScore`, `publicParticipation` shown as **Civic Sense**, `budgetLakhs`), `landmark`, and `dilemmas`.
-  - `src/data/cities/index.js` — auto-loads all `*.json` files via `import.meta.glob('./*.json', { eager: true })`, exports 5-level `CLEANLINESS_LEVELS`, `getCleanlinessTier(score)` (`L1 Crisis Zone` → `L5 Swachh Champion`), and `getNextLevelInfo(score)`.
-  - `src/engine/cleanlinessEngine.js` — pure JS engine with dilemma logic, `getLandmarkStatus`, `restoreLandmark`, `KACHRA_GAADI_STRATEGIES`, `KACHRA_GAADI_ITEMS`, `applyKachraGaadiResult`, and `resetCityState`.
-  - `src/components/IndiaMap.jsx` — `react-leaflet` map using free OpenStreetMap tiles with live 5-level color-coded `CircleMarker` pins, hover tooltips (`Level X: Label`), and 5-level legend.
-  - `src/components/CityStatsPanel.jsx` — city pills with level badges, `L1–L5` visual stepper, points-to-next-level text, live stats bars with `+`/`-` delta badges, population, budget, and per-city quest progress pills (`Dilemma`, `Landmark`, `Kachra Gaadi`).
+  - `src/data/cities/*.json` — modular city data (`jaipur.json`, `indore.json`, `varanasi.json`, `pune.json`) with `coordinates`, `stats`, `landmark`, and `dilemmas`.
+  - `src/data/cities/index.js` — auto-loads all `*.json` files via `import.meta.glob('./*.json', { eager: true })`, exports 5-level `CLEANLINESS_LEVELS`, `getCleanlinessTier(score)`, and `getNextLevelInfo(score)`.
+  - `src/engine/cleanlinessEngine.js` — pure JS engine with dilemma logic, landmark unlock/restore, **7 AM Kachra Gaadi** data & scoring, and `resetCityState`.
+  - `src/services/firebase.js` — Spark Plan Firebase initialization reading `VITE_FIREBASE_*` env vars, auto-detects `isFirebaseConfigured`, and runs `ensureAnonymousPlayer()`.
+  - `src/services/leaderboardService.js` — single-document national leaderboard (`leaderboards/national` via `onSnapshot`), atomic batched writes (`writeBatch` to `players/{uid}/batches/*` + `leaderboards/national`), and seamless `localStorage` preview fallback.
+  - `src/components/IndiaMap.jsx` — `react-leaflet` map using free OpenStreetMap tiles with live 5-level color-coded markers, tooltips, and legend.
+  - `src/components/CityStatsPanel.jsx` — city pills with level badges, `L1–L5` visual stepper, live stats bars with delta badges, population, budget, and quest checklist.
   - `src/components/DilemmaCard.jsx` — playable **Ward Panchayat Dilemma** card with outcome summary and **Reset** button.
-  - `src/components/LandmarkRestoration.jsx` — 3-stage inline SVG **Swachhata Landmark Restoration** scene (`Needs Cleanup First`, `Ready to Restore`, `Restored Pride`).
-  - `src/components/KachraGaadiQuest.jsx` — playable timed **7 AM Kachra Gaadi** quest (choose *Standard Bell Van* or *EV Twin-Bin Tipper*, sort 4 waste items in 20s into Wet/Dry/Hazardous bins with instant tips).
-  - `src/App.jsx` — manages per-city `cityStates`, quest switcher tabs (`Ward Dilemma`, `Landmark`, `7 AM Kachra Gaadi`), and wires all handlers cleanly.
+  - `src/components/LandmarkRestoration.jsx` — 3-stage inline SVG **Swachhata Landmark Restoration** scene.
+  - `src/components/KachraGaadiQuest.jsx` — playable timed **7 AM Kachra Gaadi** sorting quest.
+  - `src/components/LeaderboardPanel.jsx` — live ranked national leaderboard with `Sync Batch (N)` button, anonymous player label, mode badge, and `Reset Board` (in local mode).
+  - `.env.example` & `firestore.rules` — contributor setup template and starter Spark Plan Firestore security rules.
+  - `src/App.jsx` — connects all components, manages `cityStates`, quest tabs, anonymous auth, leaderboard subscription, and batched mission sync queue.
 - **Exact Next Steps to Pick Up Here:**
-  1. Confirm we are on `feat/firebase-leaderboard`.
-  2. Begin **Milestone 4:** Firebase Spark Plan integration (anonymous auth, batched mission writes, and a live single-document national city leaderboard). (Needs user's free Firebase project config keys in `.env.local` or a local fallback mode until they paste them.)
+  1. Confirm we are on `docs/readme-contributing-deploy`.
+  2. Complete **Milestone 5:** Polish `README.md`, write `CONTRIBUTING.md` (how to add a city via PR), and add free deployment config (`vercel.json` or `firebase.json` + steps).
