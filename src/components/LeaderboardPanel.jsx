@@ -372,7 +372,7 @@ function LeaderboardPanel({
                         <td className="py-2.5 pr-3 font-black">{MEDALS[index] || `#${index + 1}`}</td>
                         <td className="py-2.5 px-3">
                           <div className="font-black text-ink">@{u.userId}</div>
-                          <div className="text-[11px] text-ink/60">{u.fullName}</div>
+                          <div className="text-[11px] text-ink/60">Verified Citizen</div>
                         </td>
                         <td className="py-2.5 px-3 text-xs font-bold text-ink/80">
                           {u.cityName}

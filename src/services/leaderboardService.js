@@ -191,7 +191,6 @@ export async function flushMissionBatch({
       const key = sessionUser.userId
       const prevUser = nextUsers[key] || {
         userId: sessionUser.userId,
-        fullName: sessionUser.fullName || sessionUser.userId,
         cityId: sessionUser.cityId,
         cityName: sessionUser.cityName,
         totalScore: 0,
@@ -199,8 +198,11 @@ export async function flushMissionBatch({
         gameBests: {},
       }
       const prevBest = prevUser.gameBests?.[event.type] || 0
+      // Never write PII (fullName, email) into public leaderboards/users!
       const updatedUser = {
-        ...prevUser,
+        userId: sessionUser.userId,
+        cityId: sessionUser.cityId,
+        cityName: sessionUser.cityName,
         totalScore: (prevUser.totalScore || 0) + pts,
         gamesPlayed: (prevUser.gamesPlayed || 0) + 1,
         gameBests: {
@@ -252,14 +254,17 @@ export async function flushMissionBatch({
     }
   }
 
-  // Sum deltas from acceptedEvents for transactional merge with authoritative server state!
+  // Keep individual batch syncs bounded within Firestore's 25-event anti-abuse ceiling.
+  const boundedEvents = acceptedEvents.slice(-25)
+
+  // Sum deltas from boundedEvents for transactional merge with authoritative server state!
   let deltaPoints = 0
   let maxCleanliness = 0
   let maxLevel = 1
   let latestLabel = cityUpdateDelta.levelLabel
   const batchGameBests = {}
 
-  for (const event of acceptedEvents) {
+  for (const event of boundedEvents) {
     const pts = Math.max(0, Math.round(event.points || 0))
     deltaPoints += pts
     maxCleanliness = Math.max(maxCleanliness, event.cleanlinessScore || 0)
@@ -304,14 +309,13 @@ export async function flushMissionBatch({
       ),
       level: Math.round(Math.max(1, Math.min(50, Math.max(prevServerCity.level || 1, maxLevel)))),
       levelLabel: latestLabel || prevServerCity.levelLabel,
-      missionsCompleted: Math.round((prevServerCity.missionsCompleted || 0) + acceptedEvents.length),
+      missionsCompleted: Math.round((prevServerCity.missionsCompleted || 0) + boundedEvents.length),
       citizenPoints: Math.round((prevServerCity.citizenPoints || 0) + deltaPoints),
       updatedAt: new Date().toISOString(),
     }
 
     const prevServerUser = serverUsers[targetUserId] || {
       userId: targetUserId,
-      fullName: sessionUser.fullName || targetUserId,
       cityId: targetCityId,
       cityName: sessionUser.cityName || targetCityId,
       totalScore: 0,
@@ -324,22 +328,21 @@ export async function flushMissionBatch({
       mergedBests[gameType] = Math.max(mergedBests[gameType] || 0, bestPts)
     }
 
+    // Explicitly omit PII (fullName, email) from the public leaderboards/users document!
     const mergedUser = {
-      ...prevServerUser,
       userId: targetUserId,
-      fullName: prevServerUser.fullName || sessionUser.fullName || targetUserId,
       cityId: targetCityId,
       cityName: sessionUser.cityName || prevServerUser.cityName || targetCityId,
       totalScore: Math.round((prevServerUser.totalScore || 0) + deltaPoints),
-      gamesPlayed: Math.round((prevServerUser.gamesPlayed || 0) + acceptedEvents.length),
+      gamesPlayed: Math.round((prevServerUser.gamesPlayed || 0) + boundedEvents.length),
       gameBests: mergedBests,
       updatedAt: new Date().toISOString(),
     }
 
     // 2. Write batch history + city board + user board atomically inside transaction
     tx.set(batchRef, {
-      events: acceptedEvents,
-      eventCount: acceptedEvents.length,
+      events: boundedEvents,
+      eventCount: boundedEvents.length,
       createdAt: serverTimestamp(),
     })
 
@@ -378,7 +381,7 @@ export async function flushMissionBatch({
   return {
     entries: nextEntries,
     users: nextUsers,
-    syncedCount: acceptedEvents.length,
+    syncedCount: boundedEvents.length,
     mode: 'firebase',
   }
 }

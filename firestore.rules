@@ -2,9 +2,9 @@ rules_version = '2';
 
 // Security Rules for Swachh Bharat Quest (Firebase Spark Plan).
 // Paste in: Firebase Console -> Firestore Database -> Rules
-// Production note: For true server-side anti-cheat on scores, move leaderboard
-// writes behind a Firebase Cloud Function / trusted backend (Spark Plan enforces
-// non-anonymous auth + per-city / per-user key locks + monotonic schema checks).
+// Production note: For server-verified score calculation, move writes into a
+// trusted Cloud Function. These rules enforce non-anonymous Auth, one-city locks,
+// zero PII in public leaderboards, per-sync delta caps, and bounded storage writes.
 service cloud.firestore {
   match /databases/{database}/documents {
     function isRegisteredCitizen() {
@@ -22,6 +22,7 @@ service cloud.firestore {
         && entry.id == expectedCityId
         && entry.name is string
         && entry.name.size() >= 1
+        && entry.name.size() <= 40
         && entry.cleanlinessScore is number
         && entry.cleanlinessScore >= 0
         && entry.cleanlinessScore <= 100
@@ -34,9 +35,11 @@ service cloud.firestore {
         && entry.citizenPoints >= 0;
     }
 
+    // Public user leaderboard entries must NEVER contain PII (fullName, email, or password fields).
     function validUserEntry(entry, expectedUserId) {
       return entry is map
         && entry.userId == expectedUserId
+        && !(entry.keys().hasAny(['fullName', 'contactEmail', 'email', 'password', 'passwordHash', 'passwordSalt']))
         && entry.totalScore is int
         && entry.totalScore >= 0
         && entry.gamesPlayed is int
@@ -45,8 +48,8 @@ service cloud.firestore {
     }
 
     // Public read of single-document national city & user leaderboards.
-    // Writes require a registered (non-anonymous) citizen and ONLY allow updating
-    // the caller's own Home City / own User ID with monotonic non-decreasing totals.
+    // Writes require a registered citizen, lock updates to caller's own Home City / User ID,
+    // and cap per-sync jumps (<= 15,000 pts and <= 25 games per sync).
     match /leaderboards/national {
       allow read: if true;
       allow create: if isRegisteredCitizen()
@@ -57,7 +60,9 @@ service cloud.firestore {
         && validCityEntry(
           request.resource.data.cities[callerProfile().cityId],
           callerProfile().cityId,
-        );
+        )
+        && request.resource.data.cities[callerProfile().cityId].citizenPoints <= 15000
+        && request.resource.data.cities[callerProfile().cityId].missionsCompleted <= 25;
       allow update: if isRegisteredCitizen()
         && request.resource.data.keys().hasOnly(['cities', 'updatedAt'])
         && request.resource.data.cities is map
@@ -69,12 +74,21 @@ service cloud.firestore {
           callerProfile().cityId,
         )
         && (
-          !(resource.data.cities.keys().hasAny([callerProfile().cityId]))
+          (
+            !(resource.data.cities.keys().hasAny([callerProfile().cityId]))
+            && request.resource.data.cities[callerProfile().cityId].citizenPoints <= 15000
+            && request.resource.data.cities[callerProfile().cityId].missionsCompleted <= 25
+          )
           || (
-            request.resource.data.cities[callerProfile().cityId].citizenPoints
+            resource.data.cities.keys().hasAny([callerProfile().cityId])
+            && request.resource.data.cities[callerProfile().cityId].citizenPoints
               >= resource.data.cities[callerProfile().cityId].citizenPoints
+            && (request.resource.data.cities[callerProfile().cityId].citizenPoints
+              - resource.data.cities[callerProfile().cityId].citizenPoints) <= 15000
             && request.resource.data.cities[callerProfile().cityId].missionsCompleted
               >= resource.data.cities[callerProfile().cityId].missionsCompleted
+            && (request.resource.data.cities[callerProfile().cityId].missionsCompleted
+              - resource.data.cities[callerProfile().cityId].missionsCompleted) <= 25
           )
         );
       allow delete: if false;
@@ -90,7 +104,9 @@ service cloud.firestore {
         && validUserEntry(
           request.resource.data.users[callerProfile().userId],
           callerProfile().userId,
-        );
+        )
+        && request.resource.data.users[callerProfile().userId].totalScore <= 15000
+        && request.resource.data.users[callerProfile().userId].gamesPlayed <= 25;
       allow update: if isRegisteredCitizen()
         && request.resource.data.keys().hasOnly(['users', 'updatedAt'])
         && request.resource.data.users is map
@@ -102,12 +118,21 @@ service cloud.firestore {
           callerProfile().userId,
         )
         && (
-          !(resource.data.users.keys().hasAny([callerProfile().userId]))
+          (
+            !(resource.data.users.keys().hasAny([callerProfile().userId]))
+            && request.resource.data.users[callerProfile().userId].totalScore <= 15000
+            && request.resource.data.users[callerProfile().userId].gamesPlayed <= 25
+          )
           || (
-            request.resource.data.users[callerProfile().userId].totalScore
+            resource.data.users.keys().hasAny([callerProfile().userId])
+            && request.resource.data.users[callerProfile().userId].totalScore
               >= resource.data.users[callerProfile().userId].totalScore
+            && (request.resource.data.users[callerProfile().userId].totalScore
+              - resource.data.users[callerProfile().userId].totalScore) <= 15000
             && request.resource.data.users[callerProfile().userId].gamesPlayed
               >= resource.data.users[callerProfile().userId].gamesPlayed
+            && (request.resource.data.users[callerProfile().userId].gamesPlayed
+              - resource.data.users[callerProfile().userId].gamesPlayed) <= 25
           )
         );
       allow delete: if false;
@@ -127,19 +152,29 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // Private user profiles (no passwords are ever stored in Firestore).
-    // A user belongs to ONE city permanently — cityId cannot be changed after registration!
+    // Private user profiles (never readable by other players; no password hashes stored here).
+    // A user belongs to ONE city permanently — cityId and userId are immutable after registration!
     match /users/{uid} {
       allow read: if request.auth != null && request.auth.uid == uid;
       allow create: if request.auth != null
         && request.auth.token.firebase.sign_in_provider != 'anonymous'
         && request.auth.uid == uid
+        && !(request.resource.data.keys().hasAny(['password', 'passwordHash', 'passwordSalt']))
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.userId is string
         && request.resource.data.userId.matches('^[a-z0-9_]{3,20}$')
+        && request.resource.data.fullName is string
+        && request.resource.data.fullName.size() >= 2
+        && request.resource.data.fullName.size() <= 40
+        && request.resource.data.contactEmail is string
+        && request.resource.data.contactEmail.size() <= 80
         && request.resource.data.cityId is string
         && request.resource.data.cityId.size() >= 2
-        && request.resource.data.cityId.size() <= 40;
+        && request.resource.data.cityId.size() <= 40
+        && request.resource.data.cityName is string
+        && request.resource.data.cityName.size() >= 2
+        && request.resource.data.cityName.size() <= 40
+        && request.resource.data.createdAt is timestamp;
       allow update: if request.auth != null
         && request.auth.uid == uid
         && request.resource.data.uid == resource.data.uid
@@ -148,9 +183,18 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Player batch history scoped strictly to the owning uid.
-    match /players/{userId}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+    // Player batch history — non-anonymous registered citizens only, bounded batch size (stops quota abuse).
+    match /players/{userId}/batches/{batchId} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow create: if isRegisteredCitizen()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['events', 'eventCount', 'createdAt'])
+        && request.resource.data.events is list
+        && request.resource.data.eventCount is int
+        && request.resource.data.eventCount >= 1
+        && request.resource.data.eventCount <= 25
+        && request.resource.data.createdAt is timestamp;
+      allow update, delete: if false;
     }
   }
 }

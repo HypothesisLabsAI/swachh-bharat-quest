@@ -26,14 +26,10 @@ Act as a patient, step-by-step coding mentor. The developer is a beginner buildi
 
 ## Current Status & Resume Point
 - **Last Updated:** 2026-12-27
-- **Active Branch:** `main` (P3 growth, `npm run validate:cities`, Player FAQ, dynamic Hinglish sharing, plus post-P2 code-review fixes merged & pushed to `origin/main`).
-- **Git State:** Clean on `main`; Vercel auto-deploying P3.
+- **Active Branch:** `main` (security & privacy hardening merged & pushed to `origin/main`: zero PII in public leaderboards, bounded `firestore.rules` batch/score deltas, `SECURITY.md`).
+- **Git State:** Clean on `main` — `.env.local` strictly gitignored, zero API keys or private credentials in Git history.
 - **Live Cloud Infrastructure:**
-  - **Firebase Spark Plan project:** `swachh-bharat-quest` (`asia-south1` Mumbai, Auth `Email/Password` + `Anonymous`, `swachh-web`, `swachh-bharat-quest.vercel.app` Authorized Domain, hardened P0 `firestore.rules` published cleanly).
-  - **Vercel Production (`https://swachh-bharat-quest.vercel.app/`):** Auto-deploying `main` with `Live · Firebase`, CSP, P0/P1/P2/P3 complete.
-- **Verified (Full Virtual Studio Run — P0 through P3):**
-  - `npm run validate:cities` passed (`8/8` starter cities) + negative test caught malformed JSON / swapped coordinates / legacy budget fields / invalid scores cleanly.
-  - `npm run build` passed cleanly after all edits.
-  - Unit verification passed for `buildCityShareText` (`#1` defense hook & `#N` challenger hook, `< 240` chars) and `Gaadiwala Aaya!` spill zero-score guard (`1/11` with `0` score → `0` cleanliness gain).
+  - **Firebase Spark Plan project:** `swachh-bharat-quest` (`asia-south1` Mumbai, Auth `Email/Password` + `Anonymous`, `swachh-web`, `swachh-bharat-quest.vercel.app` Authorized Domain, final tightened `firestore.rules` published with `0` errors).
+  - **Vercel Production (`https://swachh-bharat-quest.vercel.app/`):** Auto-deploys `main` with `Live · Firebase`, strict CSP, and P0–P3 features.
 - **Future Community PR Roadmap:**
   - Optional future milestones: custom user-uploaded Indian meme soundboard mixer, animated canvas litter-bug sprites in `Chappal & Challan`, Vitest CI suite, and community city PRs (`CONTRIBUTING.md`).
