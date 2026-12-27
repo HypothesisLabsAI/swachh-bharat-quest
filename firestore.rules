@@ -1,17 +1,39 @@
 rules_version = '2';
 
-// Sample Firestore Security Rules for Swachh Bharat Quest (Firebase Spark Plan).
-// Paste these in: Firebase Console -> Firestore Database -> Rules
+// Security Rules for Swachh Bharat Quest (Firebase Spark Plan).
+// Paste in: Firebase Console -> Firestore Database -> Rules
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Anyone can read the single-document national city leaderboard.
-    // Signed-in players (including anonymous auth) can merge city updates.
+    // Public read of single-document national city & user leaderboards.
+    // Writes require an authenticated user (zero anonymous tampering on user scores!).
     match /leaderboards/national {
       allow read: if true;
       allow write: if request.auth != null;
     }
 
-    // Each anonymous player can only read and write their own mission history.
+    match /leaderboards/users {
+      allow read: if true;
+      allow write: if request.auth != null;
+    }
+
+    // Reserve unique lowercase user_id slugs once; prevent hijacking.
+    match /usernames/{userId} {
+      allow read: if true;
+      allow create: if request.auth != null
+        && userId.matches('^[a-z0-9_]{3,20}$')
+        && !exists(/databases/$(database)/documents/usernames/$(userId))
+        && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // Private user profiles (no passwords are ever stored in Firestore).
+    match /users/{uid} {
+      allow read, update: if request.auth != null && request.auth.uid == uid;
+      allow create: if request.auth != null && request.auth.uid == uid;
+      allow delete: if false;
+    }
+
+    // Player batch history scoped strictly to the owning uid.
     match /players/{userId}/{document=**} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }

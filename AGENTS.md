@@ -25,14 +25,14 @@ Act as a patient, step-by-step coding mentor. The developer is a beginner buildi
 
 ## Current Status & Resume Point
 - **Last Updated:** 2026-12-27
-- **Active Branch:** `main` (all milestones + **Unified 6-Game Hinglish Arcade, 3D City Hub, 50 Levels, OSM City Search, and Bundle Optimization** merged and pushed to `origin/main`).
+- **Active Branch:** `main` (all milestones, **6-Game Hinglish Arcade**, **3D City Hub**, **50 Levels**, **Auto Hurdles**, **In-Game Instructions**, **Tight `@user_id` Auth**, and **Dual Leaderboards** merged and pushed to `origin/main`).
 - **Git State:** Clean on `main`.
 - **Verified:**
-  - `npm run build` passed (`108 modules`, `1.48s`): main JS chunk dropped **84%** (`1,623 kB → 262 kB`), CSS dropped **25%** (`66 kB → 49 kB`), all 6 games & map lazy-loaded!
-  - Schema check verified **zero** legacy `budgetLakhs`/`costLakhs`/`dilemmas` fields across all 8 city JSONs and `buildCustomCity()`.
-  - Confirmed zero user-facing `"kalesh"` strings remain; main header decluttered (`Horn` stays inside `Galli Race 3D` only).
-  - Live browser check on `http://localhost:5173/` verified HTTP `200`, zero console/overlay errors, zero failed requests, and smooth lazy-loading of all 7 arcade tabs (`Mera Shehar 3D`, `Galli Race 3D`, `Batti Tod Mat`, `Chappal & Challan`, `Gaadiwala Aaya!`, `Nala Safai Rush`, `Swachh Tamasha`).
+  - `npm run build` passed cleanly (`111 modules`, `908ms`, main chunk `282.59 kB`).
+  - Zero `Spawn Dirt Hurdle` buttons remain; live auto-hurdles fired every `45s` & post-game (`Rush-Hour Litter & Signal Chaos!`, `Legacy Waste Flare-Up!`).
+  - Live browser test on `http://localhost:5173/` verified zero console/overlay errors, `How to Play` toggle across modes, registering `@aarav_jpr` (Full Name, User ID, Email, Home City `Jaipur`, strong password), playing `Swachh Tamasha` (`L4 → L5/50`, `300 pts`), `Sync Batch (1)` updating BOTH **`🏙️ City Rankings`** (`Jaipur` Citizen Pts `300`) and **`👤 Top Citizens`** (`@aarav_jpr` `🥇 #1`, filterable by game), plus clean `Logout` & re-`Login`.
+- **Security Note:** Uses Firebase Auth (salted scrypt) when `.env.local` keys are set, and Web Crypto **PBKDF2-SHA256 (`120,000` rounds) + random 16-byte salt + constant-time comparison + 5-try/30s lockout + generic errors** in local preview mode. No plaintext passwords are ever stored. For production multi-user security, configure `.env.local` with Firebase Spark Plan keys and deploy `firestore.rules`.
 - **Next Steps:**
-  1. **Dual Rankings** (Individual player rankings per mini-game + National City rankings combining player scores & 50-level cleanliness!).
-  2. **Optional polish:** Remove `⚡ Spawn Dirt Hurdle` debug button, rename internal `SwachhKaleshGame.jsx`/`swachhKaleshConfig.js` to `GalliRace3D`, update `README.md`/`CONTRIBUTING.md` for the new schema, or add **Custom Indian Meme Soundboard Mixer**.
-  3. Deploy live free on Vercel (`https://vercel.com/new` → import `swachh-bharat-quest`).
+  1. Optional: configure real `.env.local` Firebase keys for live multi-user cloud auth & leaderboards and deploy `firestore.rules`.
+  2. Update `README.md` & `CONTRIBUTING.md` to document the 6-game Hinglish arcade, auth, and budget-free JSON schema.
+  3. Deploy live free on Vercel (`https://vercel.com/new` → import `HypothesisLabsAI/swachh-bharat-quest`).

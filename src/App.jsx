@@ -18,6 +18,7 @@ import {
   applyZoneCleanup,
   spawnDirtHurdle,
 } from './engine/progressionEngine'
+import { getStoredSession, logoutUser } from './services/authService'
 import {
   buildCustomCity,
   loadCustomCities,
@@ -41,11 +42,12 @@ import {
 } from './services/soundEngine'
 import GameHudBar from './components/GameHudBar'
 import GameVfxOverlay from './components/GameVfxOverlay'
+import GameInstructions from './components/GameInstructions'
+import AuthModal from './components/AuthModal'
 import CitySearchBar from './components/CitySearchBar'
 import CityStatsPanel from './components/CityStatsPanel'
 import LeaderboardPanel from './components/LeaderboardPanel'
 
-// Lazy-load heavy 3D, Canvas, and Leaflet modules so first paint stays fast!
 const CityHub3D = lazy(() => import('./components/CityHub3D'))
 const SwachhKaleshGame = lazy(() => import('./components/SwachhKaleshGame'))
 const TrafficPatrolGame = lazy(() => import('./components/TrafficPatrolGame'))
@@ -65,6 +67,8 @@ const ARCADE_MODES = [
   { id: 'dilemma', icon: '🎤', label: 'Swachh Tamasha' },
 ]
 
+const AUTO_HURDLE_INTERVAL_MS = 45000 // Spawn a realistic dirt hurdle automatically every 45s!
+
 function GameLoader({ label = 'Loading game...' }) {
   return (
     <div className="flex h-[340px] w-full items-center justify-center bg-slate-900 text-sm font-black text-saffron sm:h-[400px]">
@@ -73,13 +77,14 @@ function GameLoader({ label = 'Loading game...' }) {
   )
 }
 
-function buildMissionEvent(updatedCity, type) {
+function buildMissionEvent(updatedCity, type, points) {
   const tier = getCleanlinessTier(updatedCity.stats.cleanlinessScore)
   return {
     cityId: updatedCity.id,
     cityName: updatedCity.name,
     cityState: updatedCity.state,
     type,
+    points: Math.max(10, Math.round(points || 0)),
     cleanlinessScore: updatedCity.stats.cleanlinessScore,
     level: updatedCity.level || tier.level,
     levelLabel: tier.label,
@@ -88,7 +93,6 @@ function buildMissionEvent(updatedCity, type) {
 }
 
 function App() {
-  // Read saved custom cities once and reuse for initial state.
   const initialCustomRef = useRef(null)
   if (initialCustomRef.current === null) {
     initialCustomRef.current = loadCustomCities()
@@ -104,10 +108,16 @@ function App() {
     [allBaseCities],
   )
 
+  const [sessionUser, setSessionUser] = useState(() => getStoredSession())
+  const [showAuthModal, setShowAuthModal] = useState(false)
+  const [showInstructions, setShowInstructions] = useState(true)
+
   const [cityStates, setCityStates] = useState(() =>
     createInitialCityStates([...CITIES, ...initialCustomRef.current]),
   )
-  const [selectedCityId, setSelectedCityId] = useState('jaipur')
+  const [selectedCityId, setSelectedCityId] = useState(
+    () => getStoredSession()?.cityId || 'jaipur',
+  )
   const [activeGame, setActiveGame] = useState('hub')
 
   const [soundEnabled, setSoundEnabled] = useState(() => isSoundEnabled())
@@ -123,6 +133,7 @@ function App() {
   const [leaderboardEntries, setLeaderboardEntries] = useState(() =>
     buildDefaultLeaderboard([...CITIES, ...initialCustomRef.current]),
   )
+  const [userLeaderboard, setUserLeaderboard] = useState({})
   const [leaderboardMode, setLeaderboardMode] = useState('local')
   const [pendingEvents, setPendingEvents] = useState([])
   const [isSyncing, setIsSyncing] = useState(false)
@@ -130,19 +141,17 @@ function App() {
 
   useEffect(() => {
     let active = true
-    ensureAnonymousPlayer()
-      .then((info) => {
-        if (active) setPlayer(info)
-      })
-      .catch(() => {
-        if (active) {
-          setPlayer({
-            uid: 'local-guest',
-            label: 'Guest (Local)',
-            mode: 'local',
-          })
-        }
-      })
+    if (!sessionUser) {
+      ensureAnonymousPlayer()
+        .then((info) => {
+          if (active) setPlayer(info)
+        })
+        .catch(() => {
+          if (active) {
+            setPlayer({ uid: 'local-guest', label: 'Guest (Local)', mode: 'local' })
+          }
+        })
+    }
 
     const unsubscribe = subscribeToLeaderboard(CITIES, (payload) => {
       if (!active) return
@@ -150,6 +159,7 @@ function App() {
         ...buildDefaultLeaderboard(initialCustomRef.current),
         ...payload.entries,
       })
+      setUserLeaderboard(payload.users || {})
       setLeaderboardMode(payload.mode)
     })
 
@@ -157,7 +167,26 @@ function App() {
       active = false
       unsubscribe()
     }
-  }, [])
+  }, [sessionUser])
+
+  // Automatic Dirt Hurdle engine — keeps cities challenging without any debug button!
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setCityStates((prev) => {
+        const cur = prev[selectedCityId]
+        if (!cur || (cur.activeHurdles?.length || 0) >= 3) return prev
+        const res = spawnDirtHurdle(cur)
+        spawnPopup(
+          `${res.hurdle.icon} Auto Hurdle: ${res.hurdle.title} in ${cur.name}!`,
+          'bad',
+          '24%',
+        )
+        return { ...prev, [selectedCityId]: res.city }
+      })
+    }, AUTO_HURDLE_INTERVAL_MS)
+
+    return () => clearInterval(timer)
+  }, [selectedCityId])
 
   const liveCities = allBaseCities.map((city) => cityStates[city.id] || resetCityState(city))
   const selectedCity = cityStates[selectedCityId] || liveCities[0] || null
@@ -169,7 +198,7 @@ function App() {
     setPopups((prev) => [...prev, { id, text, tone, top }])
     setTimeout(() => {
       setPopups((prev) => prev.filter((item) => item.id !== id))
-    }, 1450)
+    }, 1500)
   }
 
   function triggerShake() {
@@ -188,9 +217,9 @@ function App() {
     }, 2600)
   }
 
-  function queueMission(updatedCity, type) {
+  function queueMission(updatedCity, type, points) {
     setSyncMessage('')
-    setPendingEvents((prev) => [...prev, buildMissionEvent(updatedCity, type)])
+    setPendingEvents((prev) => [...prev, buildMissionEvent(updatedCity, type, points)])
   }
 
   function applyProgression(afterCity, zoneId, xpAmount, kind, isPerfect = false) {
@@ -201,6 +230,7 @@ function App() {
     const nextCount = missionCounter + 1
     setMissionCounter(nextCount)
 
+    // Automatic dirt hurdle after every 2 completed games as well!
     let hurdleSpawned = null
     if (nextCount % 2 === 0 && !isPerfect) {
       const hRes = spawnDirtHurdle(finalCity)
@@ -240,6 +270,23 @@ function App() {
     }
 
     return finalCity
+  }
+
+  function handleAuthSuccess(session) {
+    setSessionUser(session)
+    setShowAuthModal(false)
+    if (session.cityId && cityStates[session.cityId]) {
+      setSelectedCityId(session.cityId)
+    }
+    playDholCelebration()
+    spawnPopup(`Welcome @${session.userId} (${session.cityName})!`, 'good', '26%')
+  }
+
+  async function handleLogout() {
+    await logoutUser()
+    setSessionUser(null)
+    playClick()
+    spawnPopup('Logged out safely!', 'horn', '26%')
   }
 
   function handleAddCustomCity(location) {
@@ -290,26 +337,13 @@ function App() {
     setActiveGame(zone.targetTab)
   }
 
-  function handleTriggerHurdle() {
-    if (!selectedCity) return
-    playFail()
-    triggerShake()
-    const res = spawnDirtHurdle(selectedCity)
-    setCityStates((prev) => ({ ...prev, [selectedCity.id]: res.city }))
-    spawnPopup(
-      `${res.hurdle.icon} ${res.hurdle.title} (-${res.hurdle.dropAmount}%)`,
-      'bad',
-      '28%',
-    )
-  }
-
-  function finishGame(cityId, zoneId, missionType, quipKind, xp, isPerfect, updater) {
+  function finishGame(cityId, zoneId, missionType, quipKind, xp, points, isPerfect, updater) {
     const cur = cityStates[cityId]
     if (!cur) return
     const updated = updater(cur)
     const finalCity = applyProgression(updated, zoneId, xp, quipKind, isPerfect)
     setCityStates((prev) => ({ ...prev, [cityId]: finalCity }))
-    queueMission(finalCity, missionType)
+    queueMission(finalCity, missionType, points)
   }
 
   const handleKaleshComplete = (cityId, result) =>
@@ -319,6 +353,7 @@ function App() {
       'swachh-kalesh',
       'kachra',
       (result.wonRace ? 180 : 90) + result.bagsCollected * 15 + result.challansLanded * 35,
+      Math.max(50, result.score),
       result.wonRace,
       (cur) => applyKaleshRaceResult(cur, result),
     )
@@ -330,6 +365,7 @@ function App() {
       'traffic-patrol',
       'traffic',
       80 + result.challans * 30 + (result.reachedGoal ? 60 : 0),
+      Math.max(40, result.score),
       result.violations === 0 && result.reachedGoal,
       (cur) => applyTrafficPatrolResult(cur, result),
     )
@@ -341,6 +377,7 @@ function App() {
       'landmark',
       'landmark',
       (result.won ? 160 : 75) + result.blasted * 12,
+      Math.max(40, result.score),
       result.won,
       (cur) => applyLandmarkDefenseResult(cur, result),
     )
@@ -352,6 +389,7 @@ function App() {
       'kachra-gaadi',
       'kachra',
       70 + result.correctCount * 30,
+      result.correctCount * 60,
       result.correctCount === result.totalItems,
       (cur) => applyKachraGaadiResult(cur, result),
     )
@@ -363,6 +401,7 @@ function App() {
       'nala-blitz',
       'nala',
       75 + result.clearedCount * 40,
+      result.clearedCount * 75 + result.blasts * 5,
       result.clearedCount === result.totalDrains,
       (cur) => applyNalaBlitzResult(cur, result),
     )
@@ -374,6 +413,7 @@ function App() {
       'civic-quiz',
       'dilemma',
       60 + result.correctCount * 30,
+      Math.max(40, result.score || result.correctCount * 100),
       result.correctCount === result.total,
       (cur) => applyCivicRapidFireResult(cur, result),
     )
@@ -436,16 +476,19 @@ function App() {
     setSyncMessage('')
     try {
       const result = await flushMissionBatch({
-        uid: player?.uid,
+        uid: sessionUser?.uid || player?.uid,
+        sessionUser,
         pendingEvents,
         cities: allBaseCities,
         currentEntries: leaderboardEntries,
+        currentUsers: userLeaderboard,
       })
       setLeaderboardEntries(result.entries)
+      setUserLeaderboard(result.users)
       setPendingEvents([])
       playSuccess(streak + 1)
       setSyncMessage(
-        `Synced ${result.syncedCount} game${result.syncedCount === 1 ? '' : 's'} in 1 batched write${result.mode === 'firebase' ? ' to Firebase!' : ' (local preview).'}`,
+        `Synced ${result.syncedCount} game${result.syncedCount === 1 ? '' : 's'} to City & Citizen rankings${result.mode === 'firebase' ? ' (Firebase)!' : ' (local preview).'}`,
       )
     } catch {
       playFail()
@@ -458,14 +501,25 @@ function App() {
 
   function handleResetLocalBoard() {
     playClick()
-    setLeaderboardEntries(resetLocalLeaderboard(allBaseCities))
+    const reset = resetLocalLeaderboard(allBaseCities)
+    setLeaderboardEntries(reset.entries)
+    setUserLeaderboard(reset.users)
     setPendingEvents([])
-    setSyncMessage('Local leaderboard reset to starter city scores.')
+    setSyncMessage('Local City & User leaderboards reset.')
   }
 
   return (
     <div className={`min-h-screen bg-cream flex flex-col ${isShaking ? 'sbq-shake' : ''}`}>
       <GameVfxOverlay popups={popups} confettiBurstId={confettiBurstId} banner={banner} />
+
+      {showAuthModal && (
+        <AuthModal
+          cities={allBaseCities}
+          defaultCityId={selectedCity?.id}
+          onClose={() => setShowAuthModal(false)}
+          onAuthSuccess={handleAuthSuccess}
+        />
+      )}
 
       <GameHudBar
         totalStars={totalStars}
@@ -473,6 +527,9 @@ function App() {
         selectedCity={selectedCity}
         soundEnabled={soundEnabled}
         onToggleSound={handleToggleSound}
+        sessionUser={sessionUser}
+        onOpenAuth={() => setShowAuthModal(true)}
+        onLogout={handleLogout}
       />
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 sm:px-6 pt-4 pb-8 flex flex-col gap-5">
@@ -487,37 +544,50 @@ function App() {
         {/* ONE UNIFIED MULTI-GAME ARCADE WINDOW */}
         {selectedCity && (
           <section className="overflow-hidden rounded-3xl border-[3px] border-ink bg-white shadow-[6px_6px_0_#1F2A24]">
-            <div className="flex flex-wrap items-center gap-1.5 border-b-[3px] border-ink bg-ink px-3 py-2.5">
-              {ARCADE_MODES.map((mode) => {
-                const isActive = activeGame === mode.id
-                return (
-                  <button
-                    key={mode.id}
-                    type="button"
-                    onClick={() => {
-                      playClick()
-                      setActiveGame(mode.id)
-                    }}
-                    className={`cursor-pointer rounded-xl border-2 px-3 py-1.5 text-[11px] font-black transition-all ${
-                      isActive
-                        ? 'border-saffron bg-saffron text-ink shadow-[2px_2px_0_#fff]'
-                        : 'border-white/15 bg-white/10 text-cream hover:bg-white/20'
-                    }`}
-                  >
-                    {mode.icon} {mode.label}
-                  </button>
-                )
-              })}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b-[3px] border-ink bg-ink px-3 py-2.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {ARCADE_MODES.map((mode) => {
+                  const isActive = activeGame === mode.id
+                  return (
+                    <button
+                      key={mode.id}
+                      type="button"
+                      onClick={() => {
+                        playClick()
+                        setActiveGame(mode.id)
+                      }}
+                      className={`cursor-pointer rounded-xl border-2 px-3 py-1.5 text-[11px] font-black transition-all ${
+                        isActive
+                          ? 'border-saffron bg-saffron text-ink shadow-[2px_2px_0_#fff]'
+                          : 'border-white/15 bg-white/10 text-cream hover:bg-white/20'
+                      }`}
+                    >
+                      {mode.icon} {mode.label}
+                    </button>
+                  )
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowInstructions((v) => !v)}
+                className="shrink-0 cursor-pointer rounded-xl border-2 border-amber-300 bg-amber-300/20 px-2.5 py-1.5 text-[11px] font-black text-amber-200 hover:bg-amber-300/30"
+              >
+                {showInstructions ? 'Hide Help' : '❓ How to Play'}
+              </button>
             </div>
+
+            {showInstructions && (
+              <GameInstructions
+                activeGame={activeGame}
+                onClose={() => setShowInstructions(false)}
+              />
+            )}
 
             <div key={`${selectedCity.id}-${activeGame}`}>
               <Suspense fallback={<GameLoader />}>
                 {activeGame === 'hub' && (
-                  <CityHub3D
-                    city={selectedCity}
-                    onEnterZone={handleEnterZone}
-                    onTriggerHurdle={handleTriggerHurdle}
-                  />
+                  <CityHub3D city={selectedCity} onEnterZone={handleEnterZone} />
                 )}
                 {activeGame === 'kalesh' && (
                   <SwachhKaleshGame city={selectedCity} onComplete={handleKaleshComplete} />
@@ -600,11 +670,14 @@ function App() {
           </div>
         </div>
 
+        {/* Dual Leaderboards: City Rankings & Individual User Rankings */}
         <LeaderboardPanel
           entries={leaderboardEntries}
+          users={userLeaderboard}
           selectedCityId={selectedCity?.id}
           onSelectCity={handleSelectCity}
-          player={player}
+          sessionUser={sessionUser}
+          onOpenAuth={() => setShowAuthModal(true)}
           mode={leaderboardMode}
           pendingCount={pendingEvents.length}
           isSyncing={isSyncing}

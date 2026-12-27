@@ -1,13 +1,16 @@
 import { MAX_CITY_LEVEL, getLevelProgressFromXp } from '../engine/progressionEngine'
 import { getMayorRank } from '../engine/cleanlinessEngine'
 
-// Clean, focused top header — game-specific controls (Horn, Fire, etc.) live inside each game!
+// Clean, focused top header — game-specific controls live inside each game!
 function GameHudBar({
   totalStars,
   maxStars,
   selectedCity,
   soundEnabled,
   onToggleSound,
+  sessionUser,
+  onOpenAuth,
+  onLogout,
 }) {
   const rank = getMayorRank(totalStars)
   const prog = getLevelProgressFromXp(selectedCity?.totalXp || 0)
@@ -46,6 +49,28 @@ function GameHudBar({
               </span>
             </div>
           )}
+
+          {sessionUser ? (
+            <div className="flex items-center gap-1.5 rounded-full border-2 border-ink bg-white px-2.5 py-1 text-[11px] font-black text-ink">
+              <span>@{sessionUser.userId}</span>
+              <button
+                type="button"
+                onClick={onLogout}
+                className="cursor-pointer rounded-full bg-red-100 px-2 py-0.5 text-[10px] text-red-700 hover:bg-red-200"
+              >
+                Logout
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={onOpenAuth}
+              className="cursor-pointer rounded-full border-2 border-ink bg-saffron px-3 py-1 text-xs font-black text-ink shadow-[2px_2px_0_#111] hover:bg-amber-300"
+            >
+              Login / Register
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onToggleSound}

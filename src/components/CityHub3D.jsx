@@ -14,7 +14,7 @@ const ZONE_POSITIONS = [
   { id: 'traffic', x: 11, z: 7 },
 ]
 
-function CityHub3D({ city, onEnterZone, onTriggerHurdle }) {
+function CityHub3D({ city, onEnterZone }) {
   const mountRef = useRef(null)
   const [webglError, setWebglError] = useState('')
   const prog = getLevelProgressFromXp(city?.totalXp || 0)
@@ -300,15 +300,13 @@ function CityHub3D({ city, onEnterZone, onTriggerHurdle }) {
         </span>
       </div>
 
-      {/* Dirt Hurdle Test button */}
-      <div className="absolute top-3 right-3 flex gap-2">
-        <button
-          type="button"
-          onClick={onTriggerHurdle}
-          className="cursor-pointer rounded-lg border-2 border-ink bg-red-600 px-3 py-1 text-[11px] font-black text-white shadow-[2px_2px_0_#111] hover:bg-red-700"
-        >
-          ⚡ Spawn Dirt Hurdle
-        </button>
+      {/* Auto-hurdle status badge */}
+      <div className="pointer-events-none absolute top-3 right-3 flex gap-2">
+        <span className="rounded-lg border-2 border-ink bg-slate-950/80 px-2.5 py-1 text-[10px] font-black text-cream backdrop-blur-xs">
+          {activeHurdles.length > 0
+            ? `⚠️ ${activeHurdles.length} Active Hurdle${activeHurdles.length === 1 ? '' : 's'} — Clean Now!`
+            : '✅ Auto-hurdles active'}
+        </span>
       </div>
 
       {/* Quick Zone Launcher Dock right inside the 3D window! */}

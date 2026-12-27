@@ -1,0 +1,364 @@
+import {
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  signOut,
+} from 'firebase/auth'
+import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore'
+import { auth, db, isFirebaseConfigured } from './firebase'
+
+// Storage keys (never store plaintext passwords anywhere!)
+const USERS_DB_KEY = 'swachh-bharat-quest-users-v1'
+const SESSION_KEY = 'swachh-bharat-quest-session-v1'
+const LOCKOUT_KEY = 'swachh-bharat-quest-auth-lock-v1'
+
+const PBKDF2_ITERATIONS = 120000
+const MAX_FAILED_ATTEMPTS = 5
+const LOCKOUT_MS = 30 * 1000 // 30-second cooldown after 5 wrong passwords
+
+// Strip ASCII control characters and trim whitespace to avoid noisy/unsafe inputs.
+export function sanitizeText(value = '', maxLen = 40) {
+  return String(value)
+    .replace(/[\u0000-\u001F\u007F]/g, '')
+    .trim()
+    .slice(0, maxLen)
+}
+
+export function normalizeUserId(raw = '') {
+  return sanitizeText(raw, 24).toLowerCase().replace(/^@/, '')
+}
+
+export function isValidUserId(userId) {
+  return /^[a-z0-9_]{3,20}$/.test(userId)
+}
+
+export function isValidEmail(email = '') {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(email).trim())
+}
+
+// Strong password checker: 8+ chars, uppercase, lowercase, and number.
+export function checkPasswordStrength(password = '') {
+  const checks = {
+    length: password.length >= 8,
+    upper: /[A-Z]/.test(password),
+    lower: /[a-z]/.test(password),
+    digit: /[0-9]/.test(password),
+  }
+  const score = Object.values(checks).filter(Boolean).length
+  return {
+    checks,
+    score,
+    ok: checks.length && checks.upper && checks.lower && checks.digit,
+  }
+}
+
+function bytesToHex(bytes) {
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+function hexToBytes(hex) {
+  const out = new Uint8Array(hex.length / 2)
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16)
+  }
+  return out
+}
+
+// Constant-time string comparison to reduce timing leaks.
+function timingSafeEqualHex(a = '', b = '') {
+  if (a.length !== b.length || a.length === 0) return false
+  let diff = 0
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
+  }
+  return diff === 0
+}
+
+// Hash password using Web Crypto API PBKDF2-SHA256 with random per-user salt.
+async function hashPassword(password, saltHex = null) {
+  if (!globalThis.crypto?.subtle) {
+    throw new Error('Secure Web Crypto API is unavailable in this browser.')
+  }
+  const enc = new TextEncoder()
+  const salt = saltHex
+    ? hexToBytes(saltHex)
+    : globalThis.crypto.getRandomValues(new Uint8Array(16))
+
+  const keyMaterial = await globalThis.crypto.subtle.importKey(
+    'raw',
+    enc.encode(password),
+    { name: 'PBKDF2' },
+    false,
+    ['deriveBits'],
+  )
+  const bits = await globalThis.crypto.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      salt,
+      iterations: PBKDF2_ITERATIONS,
+      hash: 'SHA-256',
+    },
+    keyMaterial,
+    256,
+  )
+
+  return {
+    saltHex: bytesToHex(salt),
+    hashHex: bytesToHex(new Uint8Array(bits)),
+  }
+}
+
+// Brute-force lockout helpers
+function readLockState() {
+  try {
+    return JSON.parse(localStorage.getItem(LOCKOUT_KEY) || '{"fails":0,"until":0}')
+  } catch {
+    return { fails: 0, until: 0 }
+  }
+}
+
+function writeLockState(state) {
+  try {
+    localStorage.setItem(LOCKOUT_KEY, JSON.stringify(state))
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+export function getLockoutRemainingSeconds() {
+  const { until } = readLockState()
+  return until > Date.now() ? Math.ceil((until - Date.now()) / 1000) : 0
+}
+
+function recordFailedLogin() {
+  const cur = readLockState()
+  const nextFails = cur.fails + 1
+  if (nextFails >= MAX_FAILED_ATTEMPTS) {
+    writeLockState({ fails: 0, until: Date.now() + LOCKOUT_MS })
+    return LOCKOUT_MS / 1000
+  }
+  writeLockState({ fails: nextFails, until: 0 })
+  return 0
+}
+
+function clearFailedLogins() {
+  writeLockState({ fails: 0, until: 0 })
+}
+
+function readLocalUsers() {
+  try {
+    return JSON.parse(localStorage.getItem(USERS_DB_KEY) || '{}')
+  } catch {
+    return {}
+  }
+}
+
+function writeLocalUsers(users) {
+  try {
+    localStorage.setItem(USERS_DB_KEY, JSON.stringify(users))
+  } catch {
+    // Ignore storage limits
+  }
+}
+
+function saveSession(profile) {
+  const safeProfile = {
+    uid: profile.uid,
+    userId: profile.userId,
+    fullName: profile.fullName,
+    cityId: profile.cityId,
+    cityName: profile.cityName,
+    mode: profile.mode,
+    label: `@${profile.userId}`,
+  }
+  try {
+    localStorage.setItem(SESSION_KEY, JSON.stringify(safeProfile))
+  } catch {
+    // Ignore storage limits
+  }
+  return safeProfile
+}
+
+export function getStoredSession() {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY)
+    return raw ? JSON.parse(raw) : null
+  } catch {
+    return null
+  }
+}
+
+// Synthetic email for mapping @user_id cleanly into Firebase Email/Password Auth.
+function userIdToFirebaseEmail(userId) {
+  return `${userId}@citizens.swachhbharatquest.app`
+}
+
+export async function registerUser({ fullName, userId, email, cityId, cityName, password }) {
+  const cleanName = sanitizeText(fullName, 40)
+  const cleanUserId = normalizeUserId(userId)
+  const cleanEmail = sanitizeText(email, 80).toLowerCase()
+  const cleanCityName = sanitizeText(cityName, 40)
+
+  if (cleanName.length < 2) throw new Error('Full name must be at least 2 characters.')
+  if (!isValidUserId(cleanUserId)) {
+    throw new Error('User ID must be 3–20 characters using lowercase letters, numbers, or underscore.')
+  }
+  if (!isValidEmail(cleanEmail)) throw new Error('Please enter a valid email address.')
+  if (!cityId || !cleanCityName) throw new Error('Please select your home city.')
+
+  const strength = checkPasswordStrength(password)
+  if (!strength.ok) {
+    throw new Error('Password needs 8+ characters with uppercase, lowercase, and a number.')
+  }
+
+  // Firebase Auth path (salted scrypt managed by Firebase!)
+  if (isFirebaseConfigured && auth && db) {
+    const authEmail = userIdToFirebaseEmail(cleanUserId)
+    const usernameRef = doc(db, 'usernames', cleanUserId)
+    const existing = await getDoc(usernameRef)
+    if (existing.exists()) {
+      throw new Error('That User ID is already taken. Try another one.')
+    }
+
+    const cred = await createUserWithEmailAndPassword(auth, authEmail, password)
+    const uid = cred.user.uid
+
+    await setDoc(usernameRef, {
+      uid,
+      createdAt: serverTimestamp(),
+    })
+
+    await setDoc(doc(db, 'users', uid), {
+      uid,
+      userId: cleanUserId,
+      fullName: cleanName,
+      contactEmail: cleanEmail,
+      cityId,
+      cityName: cleanCityName,
+      createdAt: serverTimestamp(),
+    })
+
+    clearFailedLogins()
+    return saveSession({
+      uid,
+      userId: cleanUserId,
+      fullName: cleanName,
+      cityId,
+      cityName: cleanCityName,
+      mode: 'firebase',
+    })
+  }
+
+  // Local Mode path: Web Crypto PBKDF2-SHA256 + 16-byte random salt!
+  const users = readLocalUsers()
+  if (users[cleanUserId]) {
+    throw new Error('That User ID is already registered. Try logging in or pick another.')
+  }
+
+  const { saltHex, hashHex } = await hashPassword(password)
+  const uid = `local_${cleanUserId}_${Date.now().toString(36)}`
+
+  users[cleanUserId] = {
+    uid,
+    userId: cleanUserId,
+    fullName: cleanName,
+    contactEmail: cleanEmail,
+    cityId,
+    cityName: cleanCityName,
+    passwordSalt: saltHex,
+    passwordHash: hashHex,
+    createdAt: new Date().toISOString(),
+  }
+  writeLocalUsers(users)
+  clearFailedLogins()
+
+  return saveSession({
+    uid,
+    userId: cleanUserId,
+    fullName: cleanName,
+    cityId,
+    cityName: cleanCityName,
+    mode: 'local',
+  })
+}
+
+export async function loginUser({ userId, password }) {
+  const lockedSec = getLockoutRemainingSeconds()
+  if (lockedSec > 0) {
+    throw new Error(`Too many failed attempts. Please wait ${lockedSec}s before trying again.`)
+  }
+
+  const cleanUserId = normalizeUserId(userId)
+  if (!isValidUserId(cleanUserId) || !password) {
+    throw new Error('Invalid User ID or password.')
+  }
+
+  if (isFirebaseConfigured && auth && db) {
+    try {
+      const cred = await signInWithEmailAndPassword(
+        auth,
+        userIdToFirebaseEmail(cleanUserId),
+        password,
+      )
+      const profileSnap = await getDoc(doc(db, 'users', cred.user.uid))
+      const data = profileSnap.exists() ? profileSnap.data() : {}
+      clearFailedLogins()
+      return saveSession({
+        uid: cred.user.uid,
+        userId: cleanUserId,
+        fullName: data.fullName || cleanUserId,
+        cityId: data.cityId || 'jaipur',
+        cityName: data.cityName || 'Jaipur',
+        mode: 'firebase',
+      })
+    } catch {
+      const lock = recordFailedLogin()
+      if (lock > 0) {
+        throw new Error(`Too many failed attempts. Account login locked for ${lock}s.`)
+      }
+      throw new Error('Invalid User ID or password.')
+    }
+  }
+
+  // Local Mode PBKDF2 constant-time verification
+  const users = readLocalUsers()
+  const record = users[cleanUserId]
+  if (!record || !record.passwordSalt || !record.passwordHash) {
+    // Still run a dummy PBKDF2 check to keep timing uniform & avoid user enumeration
+    await hashPassword(password)
+    const lock = recordFailedLogin()
+    if (lock > 0) {
+      throw new Error(`Too many failed attempts. Account login locked for ${lock}s.`)
+    }
+    throw new Error('Invalid User ID or password.')
+  }
+
+  const { hashHex } = await hashPassword(password, record.passwordSalt)
+  if (!timingSafeEqualHex(hashHex, record.passwordHash)) {
+    const lock = recordFailedLogin()
+    if (lock > 0) {
+      throw new Error(`Too many failed attempts. Account login locked for ${lock}s.`)
+    }
+    throw new Error('Invalid User ID or password.')
+  }
+
+  clearFailedLogins()
+  return saveSession({
+    uid: record.uid,
+    userId: record.userId,
+    fullName: record.fullName,
+    cityId: record.cityId,
+    cityName: record.cityName,
+    mode: 'local',
+  })
+}
+
+export async function logoutUser() {
+  try {
+    localStorage.removeItem(SESSION_KEY)
+  } catch {
+    // Ignore storage errors
+  }
+  if (isFirebaseConfigured && auth) {
+    await signOut(auth).catch(() => {})
+  }
+}
