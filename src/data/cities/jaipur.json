@@ -12,6 +12,18 @@
     "publicParticipation": 60,
     "budgetLakhs": 500
   },
+  "landmark": {
+    "id": "hawa-mahal-square",
+    "name": "Hawa Mahal Heritage Square",
+    "description": "Restore the iconic Pink City facade plaza with twin segregated bins, drinking-water kiosks, and plastic-free heritage stalls.",
+    "costLakhs": 90,
+    "minCleanliness": 70,
+    "effects": {
+      "cleanlinessScore": 9,
+      "wasteSegregationRate": 8,
+      "publicParticipation": 10
+    }
+  },
   "dilemmas": [
     {
       "id": "jaipur-bazaar-plastic",

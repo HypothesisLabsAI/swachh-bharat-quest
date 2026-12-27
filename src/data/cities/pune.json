@@ -12,6 +12,18 @@
     "publicParticipation": 74,
     "budgetLakhs": 580
   },
+  "landmark": {
+    "id": "shaniwar-wada-plaza",
+    "name": "Shaniwar Wada Plaza",
+    "description": "Revitalize the historic fort gardens with rainwater-harvesting pits, solar-lit walkways, and community composting hubs.",
+    "costLakhs": 95,
+    "minCleanliness": 70,
+    "effects": {
+      "cleanlinessScore": 10,
+      "waterConservationScore": 12,
+      "publicParticipation": 9
+    }
+  },
   "dilemmas": [
     {
       "id": "pune-society-composting",

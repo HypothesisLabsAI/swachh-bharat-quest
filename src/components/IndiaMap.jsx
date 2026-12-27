@@ -1,6 +1,6 @@
 import 'leaflet/dist/leaflet.css'
 import { MapContainer, TileLayer, CircleMarker, Tooltip } from 'react-leaflet'
-import { getCleanlinessTier } from '../data/cities'
+import { CLEANLINESS_LEVELS, getCleanlinessTier } from '../data/cities'
 
 // Geographic center of India [latitude, longitude]
 const INDIA_CENTER = [22.5, 79.0]
@@ -53,11 +53,13 @@ function IndiaMap({ cities, selectedCityId, onSelectCity }) {
                 <div className="text-xs leading-snug">
                   <div className="font-bold text-ink">{city.name}</div>
                   <div>
-                    Cleanliness:{' '}
+                    Score:{' '}
                     <span className="font-semibold">
                       {city.stats.cleanlinessScore}/100
-                    </span>{' '}
-                    ({tier.label})
+                    </span>
+                  </div>
+                  <div className="font-semibold" style={{ color: tier.color }}>
+                    Level {tier.level}: {tier.label}
                   </div>
                 </div>
               </Tooltip>
@@ -66,24 +68,21 @@ function IndiaMap({ cities, selectedCityId, onSelectCity }) {
         })}
       </MapContainer>
 
-      {/* Color-coded cleanliness legend */}
-      <div className="pointer-events-none absolute bottom-3 left-3 z-[400] rounded-2xl border border-cream-warm bg-white/95 px-3.5 py-2.5 shadow-md backdrop-blur-sm">
-        <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-ink/60">
-          Cleanliness Level
+      {/* 5-Level color-coded cleanliness legend */}
+      <div className="pointer-events-none absolute bottom-3 left-3 z-[400] max-w-[92%] rounded-2xl border border-cream-warm bg-white/95 px-3 py-2 shadow-md backdrop-blur-sm">
+        <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-ink/60">
+          5 Cleanliness Levels
         </p>
-        <div className="flex flex-wrap gap-3 text-xs font-medium text-ink/80">
-          <span className="flex items-center gap-1.5">
-            <span className="h-3 w-3 rounded-full bg-emerald-india" />
-            Clean (75+)
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="h-3 w-3 rounded-full bg-saffron-deep" />
-            Progressing (55–74)
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="h-3 w-3 rounded-full bg-red-600" />
-            Needs Action (&lt;55)
-          </span>
+        <div className="flex flex-wrap gap-x-2.5 gap-y-1 text-[11px] font-medium text-ink/80">
+          {CLEANLINESS_LEVELS.map((lvl) => (
+            <span key={lvl.level} className="flex items-center gap-1">
+              <span
+                className="h-2.5 w-2.5 rounded-full"
+                style={{ backgroundColor: lvl.color }}
+              />
+              L{lvl.level} {lvl.label}
+            </span>
+          ))}
         </div>
       </div>
     </div>

@@ -8,9 +8,67 @@ export const STAT_LABELS = {
   publicParticipation: 'Civic Sense',
 }
 
+// Route strategies for the 7 AM Kachra Gaadi morning dispatch quest.
+export const KACHRA_GAADI_STRATEGIES = [
+  {
+    id: 'bell-van',
+    label: 'Standard Bell Van',
+    description: 'Classic neighborhood whistle route with zero extra cost.',
+    costLakhs: 0,
+    bonusCleanliness: 0,
+    bonusSegregation: 0,
+  },
+  {
+    id: 'ev-tipper',
+    label: 'EV Twin-Bin Tipper',
+    description: 'Quiet electric van with pre-labeled compartments for bonus segregation.',
+    costLakhs: 25,
+    bonusCleanliness: 2,
+    bonusSegregation: 4,
+  },
+]
+
+// Household waste items players sort during the 7 AM Kachra Gaadi quest.
+export const KACHRA_GAADI_ITEMS = [
+  { id: 'banana-peel', name: 'Banana Peels', icon: '🍌', bin: 'wet', tip: 'Fruit peels compost cleanly in Wet Waste.' },
+  { id: 'milk-pouch', name: 'Rinsed Milk Pouch', icon: '🥛', bin: 'dry', tip: 'Clean plastic pouches are recyclable Dry Waste.' },
+  { id: 'old-battery', name: 'Used AA Battery', icon: '🔋', bin: 'hazardous', tip: 'Batteries contain toxic metals — keep in Hazardous.' },
+  { id: 'tea-leaves', name: 'Used Tea Leaves', icon: '🍵', bin: 'wet', tip: 'Tea leaves are organic Wet Waste great for gardens.' },
+  { id: 'cardboard-box', name: 'Flattened Cardboard', icon: '📦', bin: 'dry', tip: 'Clean paper and cardboard belong in Dry Waste.' },
+  { id: 'expired-meds', name: 'Expired Medicine', icon: '💊', bin: 'hazardous', tip: 'Medicines contaminate soil/water — use Hazardous.' },
+  { id: 'veg-scraps', name: 'Vegetable Scraps', icon: '🥕', bin: 'wet', tip: 'Kitchen scraps turn into rich compost in Wet Waste.' },
+  { id: 'broken-glass', name: 'Broken Glass Bottle', icon: '🫙', bin: 'hazardous', tip: 'Wrap sharp glass safely for Hazardous collection.' },
+]
+
 // Keep every score safely between 0 and 100.
 export function clampScore(value) {
   return Math.max(0, Math.min(100, Math.round(value)))
+}
+
+// Helper to apply a stat-effects object + budget cost immutably.
+function applyEffects(city, costLakhs, effects, decisionMeta) {
+  const nextStats = {
+    ...city.stats,
+    budgetLakhs: Math.max(0, city.stats.budgetLakhs - costLakhs),
+  }
+  const actualDeltas = {}
+
+  for (const [statKey, rawDelta] of Object.entries(effects || {})) {
+    if (typeof nextStats[statKey] !== 'number') continue
+    const before = nextStats[statKey]
+    const after = clampScore(before + rawDelta)
+    nextStats[statKey] = after
+    actualDeltas[statKey] = after - before
+  }
+
+  return {
+    nextStats,
+    lastDecision: {
+      ...decisionMeta,
+      costLakhs,
+      deltas: actualDeltas,
+    },
+  }
 }
 
 // Turn the static city JSON array into mutable game state keyed by city id.
@@ -18,12 +76,7 @@ export function createInitialCityStates(cities) {
   const stateById = {}
 
   for (const city of cities) {
-    stateById[city.id] = {
-      ...city,
-      stats: { ...city.stats },
-      completedDilemmaIds: [],
-      lastDecision: null,
-    }
+    stateById[city.id] = resetCityState(city)
   }
 
   return stateById
@@ -52,20 +105,13 @@ export function applyDilemmaChoice(city, dilemma, choice) {
   }
 
   const cost = choice.costLakhs ?? 0
-  const nextStats = {
-    ...city.stats,
-    budgetLakhs: Math.max(0, city.stats.budgetLakhs - cost),
-  }
-
-  const actualDeltas = {}
-
-  for (const [statKey, rawDelta] of Object.entries(choice.effects || {})) {
-    if (typeof nextStats[statKey] !== 'number') continue
-    const before = nextStats[statKey]
-    const after = clampScore(before + rawDelta)
-    nextStats[statKey] = after
-    actualDeltas[statKey] = after - before
-  }
+  const { nextStats, lastDecision } = applyEffects(city, cost, choice.effects, {
+    type: 'dilemma',
+    dilemmaId: dilemma.id,
+    dilemmaTitle: dilemma.title,
+    choiceLabel: choice.label,
+    outcome: choice.outcome,
+  })
 
   return {
     ...city,
@@ -73,14 +119,117 @@ export function applyDilemmaChoice(city, dilemma, choice) {
     completedDilemmaIds: city.completedDilemmaIds.includes(dilemma.id)
       ? city.completedDilemmaIds
       : [...city.completedDilemmaIds, dilemma.id],
-    lastDecision: {
-      dilemmaId: dilemma.id,
-      dilemmaTitle: dilemma.title,
-      choiceLabel: choice.label,
-      outcome: choice.outcome,
-      costLakhs: cost,
-      deltas: actualDeltas,
+    lastDecision,
+  }
+}
+
+// Check whether a city can restore its Swachhata Landmark right now.
+export function getLandmarkStatus(city) {
+  const landmark = city?.landmark
+  if (!landmark) {
+    return { canRestore: false, reason: 'No landmark configured for this city.' }
+  }
+  if (city.landmarkRestored) {
+    return { canRestore: false, reason: 'Already restored!' }
+  }
+  if (city.stats.cleanlinessScore < landmark.minCleanliness) {
+    const gap = landmark.minCleanliness - city.stats.cleanlinessScore
+    return {
+      canRestore: false,
+      reason: `Needs Cleanliness ${landmark.minCleanliness}/100 (${gap} more to unlock).`,
+    }
+  }
+  if (city.stats.budgetLakhs < landmark.costLakhs) {
+    return {
+      canRestore: false,
+      reason: `Needs ₹${landmark.costLakhs}L municipal budget.`,
+    }
+  }
+  return { canRestore: true, reason: '' }
+}
+
+// Restore the city's Swachhata Landmark and apply its rewards.
+export function restoreLandmark(city) {
+  const status = getLandmarkStatus(city)
+  if (!status.canRestore) return city
+
+  const landmark = city.landmark
+  const { nextStats, lastDecision } = applyEffects(
+    city,
+    landmark.costLakhs,
+    landmark.effects,
+    {
+      type: 'landmark',
+      dilemmaTitle: `Restored: ${landmark.name}`,
+      choiceLabel: landmark.name,
+      outcome: `${landmark.name} is now a model Swachhata landmark inspiring citizens across ${city.name}!`,
     },
+  )
+
+  return {
+    ...city,
+    stats: nextStats,
+    landmarkRestored: true,
+    lastDecision,
+  }
+}
+
+// Score a completed 7 AM Kachra Gaadi quest and apply rewards to the city.
+export function applyKachraGaadiResult(
+  city,
+  { strategyId = 'bell-van', correctCount = 0, totalItems = 4 },
+) {
+  const strategy =
+    KACHRA_GAADI_STRATEGIES.find((s) => s.id === strategyId) ||
+    KACHRA_GAADI_STRATEGIES[0]
+
+  if (city.stats.budgetLakhs < strategy.costLakhs) {
+    return city
+  }
+
+  let baseEffects
+  let outcome
+
+  if (correctCount === totalItems) {
+    baseEffects = {
+      cleanlinessScore: 6 + strategy.bonusCleanliness,
+      wasteSegregationRate: 10 + strategy.bonusSegregation,
+      publicParticipation: 5,
+    }
+    outcome = `Spotless morning round! All ${totalItems} household bags reached the right bin on time.`
+  } else if (correctCount >= 2) {
+    baseEffects = {
+      cleanlinessScore: 3 + strategy.bonusCleanliness,
+      wasteSegregationRate: 5 + strategy.bonusSegregation,
+      publicParticipation: 2,
+    }
+    outcome = `Good morning dispatch (${correctCount}/${totalItems} sorted correctly). A few wards need clearer bin labels.`
+  } else {
+    baseEffects = {
+      cleanlinessScore: 1,
+      wasteSegregationRate: 1,
+    }
+    outcome = `Mixed waste slowed the round (${correctCount}/${totalItems} sorted correctly). Replay to boost segregation!`
+  }
+
+  const { nextStats, lastDecision } = applyEffects(
+    city,
+    strategy.costLakhs,
+    baseEffects,
+    {
+      type: 'kachra-gaadi',
+      dilemmaTitle: '7 AM Kachra Gaadi Round',
+      choiceLabel: `${strategy.label} (${correctCount}/${totalItems} sorted)`,
+      outcome,
+    },
+  )
+
+  return {
+    ...city,
+    stats: nextStats,
+    kachraGaadiCompleted: true,
+    kachraGaadiBestScore: Math.max(city.kachraGaadiBestScore || 0, correctCount),
+    lastDecision,
   }
 }
 
@@ -96,12 +245,15 @@ export function formatEffectList(effects = {}) {
     }))
 }
 
-// Reset a single city back to its original JSON stats and dilemmas.
+// Reset a single city back to its original JSON stats and quests.
 export function resetCityState(originalCity) {
   return {
     ...originalCity,
     stats: { ...originalCity.stats },
     completedDilemmaIds: [],
+    landmarkRestored: false,
+    kachraGaadiCompleted: false,
+    kachraGaadiBestScore: 0,
     lastDecision: null,
   }
 }

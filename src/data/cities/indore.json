@@ -12,6 +12,18 @@
     "publicParticipation": 90,
     "budgetLakhs": 650
   },
+  "landmark": {
+    "id": "rajwada-sarafa",
+    "name": "Rajwada & Sarafa Night Market",
+    "description": "Upgrade Indore's beloved heritage square with zero-waste street-food stations, compost bins, and spotless night-market sanitation.",
+    "costLakhs": 100,
+    "minCleanliness": 85,
+    "effects": {
+      "cleanlinessScore": 5,
+      "wasteSegregationRate": 4,
+      "publicParticipation": 6
+    }
+  },
   "dilemmas": [
     {
       "id": "indore-informal-workers",

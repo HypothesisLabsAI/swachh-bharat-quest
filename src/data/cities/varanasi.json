@@ -12,6 +12,18 @@
     "publicParticipation": 52,
     "budgetLakhs": 420
   },
+  "landmark": {
+    "id": "dashashwamedh-ghat",
+    "name": "Dashashwamedh Ghat Riverfront",
+    "description": "Transform the historic Ganga steps with floating debris booms, flower-composting kiosks, and clean pilgrim seating.",
+    "costLakhs": 85,
+    "minCleanliness": 55,
+    "effects": {
+      "cleanlinessScore": 12,
+      "waterConservationScore": 15,
+      "publicParticipation": 10
+    }
+  },
   "dilemmas": [
     {
       "id": "varanasi-ghat-flower-waste",

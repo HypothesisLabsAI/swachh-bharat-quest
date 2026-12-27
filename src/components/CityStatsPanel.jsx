@@ -1,4 +1,8 @@
-import { getCleanlinessTier } from '../data/cities'
+import {
+  CLEANLINESS_LEVELS,
+  getCleanlinessTier,
+  getNextLevelInfo,
+} from '../data/cities'
 
 // Small badge showing the last change to a stat (e.g. +8 or -8).
 function DeltaBadge({ delta }) {
@@ -46,29 +50,26 @@ function CityStatsPanel({ cities, selectedCity, onSelectCity }) {
   const tier = selectedCity
     ? getCleanlinessTier(selectedCity.stats.cleanlinessScore)
     : null
+  const nextLevel = selectedCity
+    ? getNextLevelInfo(selectedCity.stats.cleanlinessScore)
+    : null
   const lastDeltas = selectedCity?.lastDecision?.deltas || {}
   const lastCost = selectedCity?.lastDecision?.costLakhs || 0
-  const resolvedCount = cities.filter(
-    (city) => (city.completedDilemmaIds?.length || 0) > 0,
-  ).length
+  const dilemmaDone = (selectedCity?.completedDilemmaIds?.length || 0) > 0
 
   return (
-    <aside className="flex flex-col gap-5 rounded-3xl border border-saffron/30 bg-white/95 p-6 shadow-lg">
+    <aside className="flex flex-col gap-4 rounded-3xl border border-saffron/30 bg-white/95 p-6 shadow-lg">
       {/* Quick city switcher pills */}
       <div>
         <div className="mb-2 flex items-center justify-between">
           <p className="text-[11px] font-bold uppercase tracking-wider text-ink/55">
             Select a City ({cities.length})
           </p>
-          <span className="text-[11px] font-semibold text-emerald-india">
-            {resolvedCount}/{cities.length} resolved
-          </span>
         </div>
         <div className="flex flex-wrap gap-2">
           {cities.map((city) => {
             const cityTier = getCleanlinessTier(city.stats.cleanlinessScore)
             const isActive = selectedCity?.id === city.id
-            const isResolved = (city.completedDilemmaIds?.length || 0) > 0
             return (
               <button
                 key={city.id}
@@ -85,11 +86,7 @@ function CityStatsPanel({ cities, selectedCity, onSelectCity }) {
                   style={{ backgroundColor: cityTier.color }}
                 />
                 {city.name}
-                {isResolved && (
-                  <span aria-label="Dilemma resolved" className="text-[10px]">
-                    ✓
-                  </span>
-                )}
+                <span className="text-[10px] opacity-80">L{cityTier.level}</span>
               </button>
             )
           })}
@@ -97,7 +94,7 @@ function CityStatsPanel({ cities, selectedCity, onSelectCity }) {
       </div>
 
       {/* Selected city details */}
-      {selectedCity ? (
+      {selectedCity && (
         <>
           <div className="border-t border-cream-warm pt-4">
             <div className="flex items-start justify-between gap-3">
@@ -112,11 +109,11 @@ function CityStatsPanel({ cities, selectedCity, onSelectCity }) {
               <span
                 className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${tier.bgClass} ${tier.textClass}`}
               >
-                {tier.label}
+                L{tier.level} · {tier.label}
               </span>
             </div>
 
-            {/* Big Cleanliness Score highlight */}
+            {/* Cleanliness Score + 5-Level Visual Stepper */}
             <div className="mt-4 rounded-2xl bg-cream p-4 border border-cream-warm">
               <div className="flex items-baseline justify-between mb-2">
                 <span className="text-xs font-bold uppercase tracking-wider text-ink/60">
@@ -132,12 +129,44 @@ function CityStatsPanel({ cities, selectedCity, onSelectCity }) {
                   <DeltaBadge delta={lastDeltas.cleanlinessScore} />
                 </span>
               </div>
-              <div className="h-3 w-full overflow-hidden rounded-full bg-cream-warm">
-                <div
-                  className={`h-full rounded-full transition-all duration-500 ${tier.barClass}`}
-                  style={{ width: `${selectedCity.stats.cleanlinessScore}%` }}
-                />
+
+              {/* 5-Level segmented progress indicator */}
+              <div className="grid grid-cols-5 gap-1.5 mt-2">
+                {CLEANLINESS_LEVELS.map((lvl) => {
+                  const reached = tier.level >= lvl.level
+                  return (
+                    <div key={lvl.level} className="text-center">
+                      <div
+                        className={`h-2.5 rounded-full transition-all duration-500 ${
+                          reached ? lvl.barClass : 'bg-cream-warm'
+                        }`}
+                      />
+                      <span
+                        className={`mt-1 block text-[10px] font-bold ${
+                          reached ? 'text-ink' : 'text-ink/35'
+                        }`}
+                      >
+                        L{lvl.level}
+                      </span>
+                    </div>
+                  )
+                })}
               </div>
+
+              <p className="mt-2 text-[11px] font-medium text-ink/65">
+                {nextLevel ? (
+                  <>
+                    <span className="font-bold text-ink">
+                      {nextLevel.pointsNeeded} pts
+                    </span>{' '}
+                    to Level {nextLevel.nextLevel}: {nextLevel.nextLabel}
+                  </>
+                ) : (
+                  <span className="font-bold text-emerald-india">
+                    Max Level achieved — Swachh Champion!
+                  </span>
+                )}
+              </p>
             </div>
           </div>
 
@@ -186,31 +215,42 @@ function CityStatsPanel({ cities, selectedCity, onSelectCity }) {
             </div>
           </div>
 
-          <div className="rounded-2xl border border-cream-warm bg-cream/50 px-4 py-3 text-xs text-ink/70 leading-relaxed">
-            {selectedCity.lastDecision ? (
-              <span>
-                Decision applied! Marker color and stats reflect your latest
-                choice for <strong className="text-ink">{selectedCity.name}</strong>.
+          {/* City quest checklist */}
+          <div className="rounded-2xl border border-cream-warm bg-cream/60 p-3.5">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-ink/55 mb-2">
+              {selectedCity.name} Progress
+            </p>
+            <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold">
+              <span
+                className={`rounded-full px-2.5 py-0.5 ${
+                  dilemmaDone
+                    ? 'bg-emerald-india/15 text-emerald-india'
+                    : 'bg-white text-ink/55 border border-cream-warm'
+                }`}
+              >
+                {dilemmaDone ? '✓' : '○'} Dilemma
               </span>
-            ) : (
-              <span>
-                Play the <strong className="text-ink">Ward Panchayat Dilemma</strong>{' '}
-                below the map to see Cleanliness, Civic Sense, and Budget update
-                live.
+              <span
+                className={`rounded-full px-2.5 py-0.5 ${
+                  selectedCity.landmarkRestored
+                    ? 'bg-emerald-india/15 text-emerald-india'
+                    : 'bg-white text-ink/55 border border-cream-warm'
+                }`}
+              >
+                {selectedCity.landmarkRestored ? '✓' : '○'} Landmark
               </span>
-            )}
+              <span
+                className={`rounded-full px-2.5 py-0.5 ${
+                  selectedCity.kachraGaadiCompleted
+                    ? 'bg-emerald-india/15 text-emerald-india'
+                    : 'bg-white text-ink/55 border border-cream-warm'
+                }`}
+              >
+                {selectedCity.kachraGaadiCompleted ? '✓' : '○'} Kachra Gaadi
+              </span>
+            </div>
           </div>
         </>
-      ) : (
-        <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-saffron/40 bg-cream/60 p-8 text-center">
-          <p className="text-sm font-bold text-emerald-india mb-1">
-            Pick a city on the map
-          </p>
-          <p className="text-xs text-ink/70 leading-relaxed">
-            Click any color-coded marker to inspect its cleanliness score,
-            budget, and local civic challenge.
-          </p>
-        </div>
       )}
     </aside>
   )
