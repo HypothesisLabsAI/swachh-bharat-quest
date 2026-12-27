@@ -1,0 +1,17 @@
+@import "tailwindcss";
+
+@theme {
+  --color-saffron: #FF9933;
+  --color-saffron-deep: #E07A16;
+  --color-emerald-india: #046A38;
+  --color-emerald-soft: #0F8A4D;
+  --color-cream: #FFF8EC;
+  --color-cream-warm: #F5E6CC;
+  --color-ink: #1F2A24;
+}
+
+body {
+  background-color: var(--color-cream);
+  color: var(--color-ink);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
