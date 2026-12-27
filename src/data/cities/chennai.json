@@ -3,57 +3,20 @@
   "name": "Chennai",
   "state": "Tamil Nadu",
   "nickname": "Gateway to South India",
-  "coordinates": [13.0827, 80.2707],
+  "coordinates": [
+    13.0827,
+    80.2707
+  ],
   "stats": {
     "population": 11500000,
     "cleanlinessScore": 54,
     "wasteSegregationRate": 46,
     "waterConservationScore": 50,
-    "publicParticipation": 58,
-    "budgetLakhs": 560
+    "publicParticipation": 58
   },
   "landmark": {
     "id": "marina-beach-promenade",
     "name": "Marina Beach Coastal Promenade",
-    "description": "Upgrade India's iconic urban shoreline with steel drinking-water refill booths, beach-cleaning carts, and storm-water traps.",
-    "costLakhs": 90,
-    "minCleanliness": 60,
-    "effects": {
-      "cleanlinessScore": 11,
-      "waterConservationScore": 13,
-      "publicParticipation": 9
-    }
-  },
-  "dilemmas": [
-    {
-      "id": "chennai-coastal-plastic",
-      "title": "Coastal Plastic & Storm-Drain Runoff",
-      "category": "Water & Heritage",
-      "description": "Weekend beach crowds leave cups and wrappers that wash straight into coastal storm drains during heavy rain. What should the city prioritize?",
-      "choices": [
-        {
-          "id": "refill-kiosks-and-mesh",
-          "label": "Install free refill kiosks and drain mesh traps with beach stewards",
-          "costLakhs": 70,
-          "effects": {
-            "cleanlinessScore": 10,
-            "waterConservationScore": 12,
-            "publicParticipation": 9
-          },
-          "outcome": "Plastic bottles plunge across the promenade, and mesh traps stop debris from reaching the sea."
-        },
-        {
-          "id": "morning-tractor-sweep",
-          "label": "Deploy sand-sifting tractors only after busy weekend evenings",
-          "costLakhs": 35,
-          "effects": {
-            "cleanlinessScore": 5,
-            "waterConservationScore": 2,
-            "publicParticipation": -3
-          },
-          "outcome": "The shore looks cleaner each Monday, but runoff plastic still clogs drains during sudden downpours."
-        }
-      ]
-    }
-  ]
+    "description": "Upgrade India's iconic urban shoreline with steel drinking-water refill booths, beach-cleaning carts, and storm-water traps."
+  }
 }

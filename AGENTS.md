@@ -25,20 +25,14 @@ Act as a patient, step-by-step coding mentor. The developer is a beginner buildi
 
 ## Current Status & Resume Point
 - **Last Updated:** 2026-12-27
-- **Active Branch:** `main` (Milestones 0–5, **Pre-Monsoon Nala Blitz**, and **8 cities** are all merged and pushed to `origin/main`).
-- **Git State:** Clean — `feat/add-south-east-cities` (`bengaluru`, `chennai`, `kolkata`, `kochi`) is committed, merged into `main`, and pushed to GitHub.
+- **Active Branch:** `main` (all milestones + **Unified 6-Game Hinglish Arcade, 3D City Hub, 50 Levels, OSM City Search, and Bundle Optimization** merged and pushed to `origin/main`).
+- **Git State:** Clean on `main`.
 - **Verified:**
-  - All 8 city JSON files validated and `npm run build` passed cleanly (`95 modules`).
-  - Live browser test on `http://localhost:5173/` verified all 8 cities auto-load across all 5 Cleanliness Levels (`L1` Kolkata `38` → `L5` Indore `92`) on the map, selector pills, dilemmas, landmarks, and National City Leaderboard with zero console/overlay errors.
-- **Current Architecture & Key Files:**
-  - `src/data/cities/*.json` — 8 modular cities (`bengaluru`, `chennai`, `indore`, `jaipur`, `kochi`, `kolkata`, `pune`, `varanasi`) with `coordinates`, `stats`, `landmark`, and `dilemmas`.
-  - `src/data/cities/index.js` — auto-loads all `*.json` files via `import.meta.glob('./*.json', { eager: true })`, exports 5-level `CLEANLINESS_LEVELS`, `getCleanlinessTier(score)`, and `getNextLevelInfo(score)`.
-  - `src/engine/cleanlinessEngine.js` — pure JS engine with dilemma logic, landmark unlock/restore, **7 AM Kachra Gaadi** data & scoring, **Pre-Monsoon Nala Blitz** drains/actions/scoring, and `resetCityState`.
-  - `src/services/firebase.js` — Spark Plan Firebase initialization reading `VITE_FIREBASE_*` env vars, auto-detects `isFirebaseConfigured`, and runs `ensureAnonymousPlayer()`.
-  - `src/services/leaderboardService.js` — single-document national leaderboard (`leaderboards/national` via `onSnapshot`), atomic batched writes (`writeBatch` to `players/{uid}/batches/*` + `leaderboards/national`), and seamless `localStorage` preview fallback.
-  - `src/components/*.jsx` — `IndiaMap`, `CityStatsPanel`, `DilemmaCard`, `LandmarkRestoration`, `KachraGaadiQuest`, `NalaBlitzQuest`, `LeaderboardPanel`.
-  - `.env.example`, `firestore.rules`, `vercel.json`, `README.md`, `CONTRIBUTING.md` — open-source setup, Spark Plan rules, contributor PR guide, and free Vercel deployment config.
-- **Exact Next Steps to Pick Up Here:**
-  1. Deploy live for free on Vercel (`https://vercel.com/new` → import `swachh-bharat-quest`) or Firebase Hosting (`firebase init hosting && firebase deploy`).
-  2. Optional anytime: copy `.env.example` to `.env.local` (and add env vars in Vercel) with real Firebase Spark Plan keys to flip the leaderboard from Local Mode to Live Firebase!
-  3. More future enhancements: add a second dilemma per city, update `README.md` / `CONTRIBUTING.md` for 8 cities + **Pre-Monsoon Nala Blitz**, or add Vitest unit tests for `cleanlinessEngine.js`.
+  - `npm run build` passed (`108 modules`, `1.48s`): main JS chunk dropped **84%** (`1,623 kB → 262 kB`), CSS dropped **25%** (`66 kB → 49 kB`), all 6 games & map lazy-loaded!
+  - Schema check verified **zero** legacy `budgetLakhs`/`costLakhs`/`dilemmas` fields across all 8 city JSONs and `buildCustomCity()`.
+  - Confirmed zero user-facing `"kalesh"` strings remain; main header decluttered (`Horn` stays inside `Galli Race 3D` only).
+  - Live browser check on `http://localhost:5173/` verified HTTP `200`, zero console/overlay errors, zero failed requests, and smooth lazy-loading of all 7 arcade tabs (`Mera Shehar 3D`, `Galli Race 3D`, `Batti Tod Mat`, `Chappal & Challan`, `Gaadiwala Aaya!`, `Nala Safai Rush`, `Swachh Tamasha`).
+- **Next Steps:**
+  1. **Dual Rankings** (Individual player rankings per mini-game + National City rankings combining player scores & 50-level cleanliness!).
+  2. **Optional polish:** Remove `⚡ Spawn Dirt Hurdle` debug button, rename internal `SwachhKaleshGame.jsx`/`swachhKaleshConfig.js` to `GalliRace3D`, update `README.md`/`CONTRIBUTING.md` for the new schema, or add **Custom Indian Meme Soundboard Mixer**.
+  3. Deploy live free on Vercel (`https://vercel.com/new` → import `swachh-bharat-quest`).

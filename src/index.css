@@ -20,3 +20,73 @@ body {
 path.leaflet-interactive:focus {
   outline: none;
 }
+
+/* --- Arcade VFX Animations --- */
+@keyframes sbq-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(4px); }
+}
+
+.sbq-shake {
+  animation: sbq-shake 0.32s ease-in-out;
+}
+
+@keyframes sbq-float-up {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 12px) scale(0.85);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -6px) scale(1.06);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -68px) scale(0.95);
+  }
+}
+
+.sbq-float-up {
+  animation: sbq-float-up 1.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes sbq-confetti {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--sbq-dx, 60px), 340px, 0) rotate(540deg);
+  }
+}
+
+.sbq-confetti {
+  animation: sbq-confetti 1.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes sbq-pop-in {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -24px) scale(0.82);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1.04);
+  }
+  80% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -14px) scale(0.96);
+  }
+}
+
+.sbq-pop-in {
+  animation: sbq-pop-in 2.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}

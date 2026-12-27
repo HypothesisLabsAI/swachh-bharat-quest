@@ -3,57 +3,20 @@
   "name": "Jaipur",
   "state": "Rajasthan",
   "nickname": "The Pink City",
-  "coordinates": [26.9124, 75.7873],
+  "coordinates": [
+    26.9124,
+    75.7873
+  ],
   "stats": {
     "population": 4200000,
     "cleanlinessScore": 68,
     "wasteSegregationRate": 54,
     "waterConservationScore": 45,
-    "publicParticipation": 60,
-    "budgetLakhs": 500
+    "publicParticipation": 60
   },
   "landmark": {
     "id": "hawa-mahal-square",
     "name": "Hawa Mahal Heritage Square",
-    "description": "Restore the iconic Pink City facade plaza with twin segregated bins, drinking-water kiosks, and plastic-free heritage stalls.",
-    "costLakhs": 90,
-    "minCleanliness": 70,
-    "effects": {
-      "cleanlinessScore": 9,
-      "wasteSegregationRate": 8,
-      "publicParticipation": 10
-    }
-  },
-  "dilemmas": [
-    {
-      "id": "jaipur-bazaar-plastic",
-      "title": "Single-Use Plastic in Johari Bazaar",
-      "category": "Waste Management",
-      "description": "Shopkeepers in the busy historic market rely on cheap plastic bags, creating daily litter around heritage streets. How should the city respond?",
-      "choices": [
-        {
-          "id": "subsidize-cloth-bags",
-          "label": "Subsidize cloth and jute bags from local self-help groups",
-          "costLakhs": 60,
-          "effects": {
-            "cleanlinessScore": 8,
-            "wasteSegregationRate": 10,
-            "publicParticipation": 12
-          },
-          "outcome": "Shopkeepers gladly switch to affordable reusable bags, cutting plastic litter while supporting local women's cooperatives."
-        },
-        {
-          "id": "strict-fines",
-          "label": "Enforce immediate strict fines on plastic bag usage",
-          "costLakhs": 20,
-          "effects": {
-            "cleanlinessScore": 6,
-            "wasteSegregationRate": 4,
-            "publicParticipation": -8
-          },
-          "outcome": "Plastic use drops quickly, though some small vendors protest the sudden cost without affordable alternatives."
-        }
-      ]
-    }
-  ]
+    "description": "Restore the iconic Pink City facade plaza with twin segregated bins, drinking-water kiosks, and plastic-free heritage stalls."
+  }
 }

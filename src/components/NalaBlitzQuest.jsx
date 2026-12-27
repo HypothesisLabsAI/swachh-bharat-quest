@@ -1,288 +1,171 @@
-import { useState } from 'react'
-import {
-  NALA_BLITZ_ACTIONS,
-  NALA_BLITZ_DRAINS,
-  NALA_CLEAR_THRESHOLD,
-  NALA_MAX_SHIFTS,
-} from '../engine/cleanlinessEngine'
+import { useEffect, useState } from 'react'
+import { NALA_BLITZ_DRAINS, NALA_CLEAR_THRESHOLD } from '../engine/cleanlinessEngine'
+import { playDholCelebration, playSplash } from '../services/soundEngine'
 
-function getRiskMeta(blockage) {
-  if (blockage <= NALA_CLEAR_THRESHOLD) {
-    return {
-      label: 'Clear',
-      badge: 'bg-emerald-india/15 text-emerald-india',
-      bar: 'bg-emerald-india',
-    }
-  }
-  if (blockage >= 80) {
-    return {
-      label: 'Critical',
-      badge: 'bg-red-100 text-red-700',
-      bar: 'bg-red-600',
-    }
-  }
-  if (blockage >= 65) {
-    return {
-      label: 'High',
-      badge: 'bg-orange-100 text-orange-700',
-      bar: 'bg-orange-600',
-    }
-  }
-  return {
-    label: 'Medium',
-    badge: 'bg-saffron/20 text-saffron-deep',
-    bar: 'bg-saffron-deep',
-  }
-}
+const ROUND_SECONDS = 20
 
-function createInitialDrains() {
-  return NALA_BLITZ_DRAINS.map((drain) => ({
-    ...drain,
-    hasMesh: false,
-  }))
-}
-
+// Fast real-time Monsoon Surge Arcade Game (zero budget!)
 function NalaBlitzQuest({ city, onComplete }) {
-  const [drains, setDrains] = useState(createInitialDrains)
-  const [selectedDrainId, setSelectedDrainId] = useState(
-    NALA_BLITZ_DRAINS[0].id,
-  )
-  const [shiftsUsed, setShiftsUsed] = useState(0)
-  const [spentLakhs, setSpentLakhs] = useState(0)
-  const [waterBonus, setWaterBonus] = useState(0)
-  const [phase, setPhase] = useState('playing') // 'playing' | 'done'
-  const [lastLog, setLastLog] = useState('')
+  const [phase, setPhase] = useState('intro')
+  const [drains, setDrains] = useState(() => NALA_BLITZ_DRAINS.map((d) => ({ ...d })))
+  const [timeLeft, setTimeLeft] = useState(ROUND_SECONDS)
+  const [blasts, setBlasts] = useState(0)
 
-  const remainingBudget =
-    phase === 'done'
-      ? city.stats.budgetLakhs
-      : Math.max(0, city.stats.budgetLakhs - spentLakhs)
-  const clearedCount = drains.filter(
-    (d) => d.blockage <= NALA_CLEAR_THRESHOLD,
-  ).length
-  const shiftsLeft = NALA_MAX_SHIFTS - shiftsUsed
-
-  function finishBlitz(finalDrains, finalSpent, finalBonus) {
-    const finalCleared = finalDrains.filter(
-      (d) => d.blockage <= NALA_CLEAR_THRESHOLD,
-    ).length
-    setPhase('done')
-    onComplete(city.id, {
-      clearedCount: finalCleared,
-      totalDrains: finalDrains.length,
-      spentLakhs: finalSpent,
-      waterBonus: finalBonus,
-    })
-  }
-
-  function handleApplyAction(action) {
-    if (phase !== 'playing' || shiftsLeft <= 0) return
-    if (remainingBudget < action.costLakhs) return
-
-    const targetDrain = drains.find((d) => d.id === selectedDrainId)
-    if (!targetDrain) return
-
-    const nextBlockage = Math.max(0, targetDrain.blockage - action.clearAmount)
-    const nextDrains = drains.map((d) =>
-      d.id === targetDrain.id
-        ? {
-            ...d,
-            blockage: nextBlockage,
-            hasMesh: d.hasMesh || action.id === 'mesh-guard',
-          }
-        : d,
-    )
-
-    const nextShifts = shiftsUsed + 1
-    const nextSpent = spentLakhs + action.costLakhs
-    const nextBonus = waterBonus + action.waterBonus
-
-    setDrains(nextDrains)
-    setShiftsUsed(nextShifts)
-    setSpentLakhs(nextSpent)
-    setWaterBonus(nextBonus)
-    setLastLog(
-      `${action.icon} ${action.label} cleared ${targetDrain.name} to ${nextBlockage}% blockage.`,
-    )
-
-    // Auto-select the next clogged drain so players can move swiftly.
-    const nextClogged = nextDrains.find(
-      (d) => d.blockage > NALA_CLEAR_THRESHOLD && d.id !== targetDrain.id,
-    )
-    if (nextClogged) {
-      setSelectedDrainId(nextClogged.id)
-    }
-
-    if (nextShifts >= NALA_MAX_SHIFTS) {
-      finishBlitz(nextDrains, nextSpent, nextBonus)
-    }
-  }
-
-  function handleReplay() {
-    setDrains(createInitialDrains())
-    setSelectedDrainId(NALA_BLITZ_DRAINS[0].id)
-    setShiftsUsed(0)
-    setSpentLakhs(0)
-    setWaterBonus(0)
-    setLastLog('')
+  function startBlitz() {
+    playSplash()
+    setDrains(NALA_BLITZ_DRAINS.map((d) => ({ ...d })))
+    setTimeLeft(ROUND_SECONDS)
+    setBlasts(0)
     setPhase('playing')
   }
 
+  useEffect(() => {
+    if (phase !== 'playing') return undefined
+
+    const tick = setInterval(() => {
+      setTimeLeft((prev) => {
+        if (prev <= 0.5) return 0
+        return Number((prev - 0.5).toFixed(1))
+      })
+      setDrains((prev) =>
+        prev.map((d) => ({
+          ...d,
+          blockage: Math.min(100, d.blockage + (2 + Math.floor(Math.random() * 5))),
+        })),
+      )
+    }, 500)
+
+    return () => clearInterval(tick)
+  }, [phase])
+
+  useEffect(() => {
+    if (phase === 'playing' && timeLeft === 0) {
+      const clearedCount = drains.filter((d) => d.blockage <= NALA_CLEAR_THRESHOLD).length
+      setPhase('done')
+      if (clearedCount >= 3) playDholCelebration()
+      onComplete(city.id, {
+        clearedCount,
+        totalDrains: drains.length,
+        blasts,
+      })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [timeLeft, phase])
+
+  function handleBlastDrain(id) {
+    if (phase !== 'playing') return
+    playSplash()
+    setBlasts((b) => b + 1)
+    setDrains((prev) =>
+      prev.map((d) =>
+        d.id === id ? { ...d, blockage: Math.max(0, d.blockage - 28) } : d,
+      ),
+    )
+  }
+
+  const clearedCount = drains.filter((d) => d.blockage <= NALA_CLEAR_THRESHOLD).length
+
   return (
-    <section className="rounded-3xl border border-saffron/40 bg-white/95 p-6 shadow-lg">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="inline-block rounded-full bg-sky-100 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-sky-800">
-          Tactical Quest · Pre-Monsoon Nala Blitz
-        </span>
-        <div className="flex items-center gap-2 text-xs font-bold">
-          {city.nalaBlitzCompleted && (
-            <span className="rounded-full bg-emerald-india/10 px-2.5 py-1 text-emerald-india">
-              Best: {city.nalaBlitzBestCleared}/{drains.length} clear
-            </span>
-          )}
-          <span className="rounded-full bg-cream px-2.5 py-1 text-ink border border-cream-warm">
-            Shifts Left: {shiftsLeft}/{NALA_MAX_SHIFTS}
+    <div className="flex min-h-[360px] flex-col justify-center bg-gradient-to-br from-sky-900 via-slate-900 to-emerald-950 p-6 text-white">
+      {phase === 'intro' && (
+        <div className="mx-auto max-w-lg text-center">
+          <span className="inline-block -skew-x-6 rounded-lg border-2 border-ink bg-sky-300 px-3 py-1 text-[11px] font-black uppercase text-ink shadow-[2px_2px_0_#111]">
+            Drains &amp; Riverfront · {city.name}
           </span>
+          <h3 className="mt-3 text-3xl font-black text-white">
+            Nala Safai Rush 🌊
+          </h3>
+          <p className="mt-2 text-sm font-semibold text-sky-100">
+            Rain is flooding all 4 storm drains in real time! Rapidly{' '}
+            <strong>click/tap clogged drains</strong> to blast them below{' '}
+            <strong>{NALA_CLEAR_THRESHOLD}% blockage</strong> when the{' '}
+            <strong>{ROUND_SECONDS}s</strong> cloudburst hits!
+          </p>
+          <button
+            type="button"
+            onClick={startBlitz}
+            className="mt-6 -skew-x-6 cursor-pointer rounded-xl border-[3px] border-ink bg-sky-400 px-8 py-3 text-base font-black uppercase text-ink shadow-[5px_5px_0_#111] hover:scale-105"
+          >
+            Start Drain Blitz →
+          </button>
         </div>
-      </div>
+      )}
 
-      <h3 className="mt-3 text-xl font-extrabold text-emerald-india">
-        Storm Drain Preparedness — {city.name}
-      </h3>
-      <p className="mt-1 text-sm leading-relaxed text-ink/80">
-        Monsoon clouds are approaching! Clear drains down to{' '}
-        <strong>{NALA_CLEAR_THRESHOLD}% or lower</strong> across{' '}
-        <strong>{NALA_MAX_SHIFTS} shifts</strong> to prevent waterlogging.
-        Planned spend: <strong>₹{spentLakhs}L</strong> (Budget left:{' '}
-        <strong className="text-emerald-india">₹{remainingBudget}L</strong>).
-      </p>
-
-      {/* Drain status grid */}
-      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {drains.map((drain) => {
-          const risk = getRiskMeta(drain.blockage)
-          const isSelected = phase === 'playing' && drain.id === selectedDrainId
-
-          return (
-            <button
-              key={drain.id}
-              type="button"
-              disabled={phase !== 'playing'}
-              onClick={() => setSelectedDrainId(drain.id)}
-              className={`rounded-2xl border p-3.5 text-left transition-all ${
-                phase === 'playing' ? 'cursor-pointer' : 'cursor-default'
-              } ${
-                isSelected
-                  ? 'border-sky-600 bg-sky-50/70 ring-2 ring-sky-200'
-                  : 'border-cream-warm bg-cream/65 hover:border-saffron'
+      {phase === 'playing' && (
+        <div className="mx-auto w-full max-w-xl">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs font-black">
+            <span className="rounded-lg border-2 border-ink bg-white px-3 py-1 text-ink">
+              Clear: {clearedCount}/{drains.length} · Blasts: {blasts}
+            </span>
+            <span
+              className={`rounded-lg border-2 border-ink px-3 py-1 ${
+                timeLeft <= 5 ? 'bg-red-600 text-white animate-pulse' : 'bg-saffron text-ink'
               }`}
             >
-              <div className="flex items-center justify-between gap-2 mb-1">
-                <span className="text-sm font-extrabold text-ink">
-                  {drain.name}
-                  {drain.hasMesh ? ' 🛡️' : ''}
-                </span>
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${risk.badge}`}
-                >
-                  {risk.label}
-                </span>
-              </div>
-              <p className="text-[11px] text-ink/60 mb-2">
-                {drain.debris} · {drain.blockage}% blocked
-              </p>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-cream-warm">
-                <div
-                  className={`h-full rounded-full transition-all duration-500 ${risk.bar}`}
-                  style={{ width: `${drain.blockage}%` }}
-                />
-              </div>
-            </button>
-          )
-        })}
-      </div>
-
-      {/* Phase: Active crew dispatch */}
-      {phase === 'playing' && (
-        <div className="mt-5">
-          <p className="mb-2 text-xs font-bold text-ink/70">
-            Deploy a crew to{' '}
-            <span className="text-sky-800">
-              {drains.find((d) => d.id === selectedDrainId)?.name}
+              ⏱ {Math.ceil(timeLeft)}s until Peak Rain!
             </span>
-            :
-          </p>
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-            {NALA_BLITZ_ACTIONS.map((action) => {
-              const affordable = remainingBudget >= action.costLakhs
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {drains.map((drain) => {
+              const isClear = drain.blockage <= NALA_CLEAR_THRESHOLD
+              const isCritical = drain.blockage >= 75
               return (
                 <button
-                  key={action.id}
+                  key={drain.id}
                   type="button"
-                  disabled={!affordable}
-                  onClick={() => handleApplyAction(action)}
-                  className={`rounded-2xl border p-3 text-left transition-all ${
-                    affordable
-                      ? 'cursor-pointer border-cream-warm bg-cream/70 hover:border-emerald-india hover:bg-emerald-india/5'
-                      : 'cursor-not-allowed border-cream-warm bg-gray-50 opacity-55'
+                  onClick={() => handleBlastDrain(drain.id)}
+                  className={`cursor-pointer rounded-2xl border-[3px] border-ink p-4 text-left transition-transform active:scale-95 ${
+                    isClear
+                      ? 'bg-emerald-500 text-white shadow-[4px_4px_0_#111]'
+                      : isCritical
+                        ? 'bg-red-600 text-white shadow-[4px_4px_0_#111]'
+                        : 'bg-amber-400 text-ink shadow-[4px_4px_0_#111]'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-1 mb-1">
-                    <span className="text-xs font-extrabold text-ink">
-                      {action.icon} {action.label}
-                    </span>
-                    <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-emerald-india border border-cream-warm">
-                      {action.costLakhs === 0 ? 'Free' : `₹${action.costLakhs}L`}
-                    </span>
+                  <div className="flex items-center justify-between text-sm font-black">
+                    <span>{drain.name}</span>
+                    <span>{isClear ? 'CLEAR ✓' : `${drain.blockage}%`}</span>
                   </div>
-                  <p className="text-[11px] leading-snug text-ink/70">
-                    {action.description}
+                  <p className="mt-0.5 text-[11px] font-bold opacity-90">
+                    {drain.debris} · TAP TO BLAST!
                   </p>
+                  <div className="mt-2 h-3 w-full overflow-hidden rounded-full border-2 border-ink bg-white/80">
+                    <div
+                      className={`h-full transition-all duration-150 ${
+                        isClear ? 'bg-emerald-800' : isCritical ? 'bg-red-900' : 'bg-orange-700'
+                      }`}
+                      style={{ width: `${drain.blockage}%` }}
+                    />
+                  </div>
                 </button>
               )
             })}
           </div>
-
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-medium text-ink/70">
-              {lastLog ||
-                'Tip: Use Suction Desilter on Critical drains and Free Manual Crew on Medium drains.'}
-            </span>
-            <button
-              type="button"
-              onClick={() => finishBlitz(drains, spentLakhs, waterBonus)}
-              className="cursor-pointer rounded-full border border-sky-300 bg-sky-50 px-3 py-1.5 text-[11px] font-bold text-sky-800 hover:bg-sky-100"
-            >
-              Run Cloudburst Check ({clearedCount}/{drains.length} clear)
-            </button>
-          </div>
         </div>
       )}
 
-      {/* Phase: Cloudburst summary */}
       {phase === 'done' && (
-        <div className="mt-5 rounded-2xl border border-emerald-india/25 bg-cream/80 p-4">
-          <h4 className="text-lg font-extrabold text-emerald-india">
-            Cloudburst Result: {clearedCount}/{drains.length} Drains Clear!
-          </h4>
-          <p className="mt-1 text-sm leading-relaxed text-ink/80">
-            {city.lastDecision?.type === 'nala-blitz'
-              ? city.lastDecision.outcome
-              : 'Your monsoon readiness stats have been applied to the city!'}
+        <div className="mx-auto max-w-md text-center">
+          <span className="inline-block -skew-x-6 rounded-lg border-2 border-ink bg-saffron px-4 py-1 text-xs font-black uppercase text-ink">
+            Cloudburst Survived!
+          </span>
+          <h3 className="mt-3 text-3xl font-black text-white">
+            {clearedCount}/{drains.length} Drains Clear!
+          </h3>
+          <p className="mt-2 text-sm font-semibold text-sky-100">
+            Total suction blasts: {blasts} — Drains zone &amp; city XP updated live!
           </p>
-          {lastLog && (
-            <p className="mt-1.5 text-xs text-ink/60">Last action: {lastLog}</p>
-          )}
           <button
             type="button"
-            onClick={handleReplay}
-            className="mt-4 cursor-pointer rounded-full bg-emerald-india px-5 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-soft"
+            onClick={startBlitz}
+            className="mt-5 -skew-x-6 cursor-pointer rounded-xl border-[3px] border-ink bg-sky-400 px-7 py-2.5 text-sm font-black uppercase text-ink shadow-[4px_4px_0_#111] hover:scale-105"
           >
-            Replay Nala Blitz
+            Blitz Again ↻
           </button>
         </div>
       )}
-    </section>
+    </div>
   )
 }
 

@@ -1,0 +1,127 @@
+import { hashString } from '../services/citySearchService'
+
+// Visual city themes & tuning constants for Swachh Kalesh 3D.
+// Contributors can customize colors for any city id here; unknown cities get the default theme.
+
+export const RACE_LENGTH_METERS = 1200
+export const ROAD_WIDTH = 18
+export const LANE_WIDTH = 6
+export const LANE_POSITIONS = [-LANE_WIDTH, 0, LANE_WIDTH]
+
+export const DEFAULT_CITY_THEME = {
+  roadLabel: 'SWACHH MARG',
+  accentColor: 0xff9933, // saffron
+  buildingColors: [0xfde68a, 0xfed7aa, 0xfecaca, 0xe9d5ff, 0xbfdbfe],
+  treeColor: 0x0f8a4d,
+  metroColor: 0x046a38,
+  truckBody: 0x046a38,
+  truckTrim: 0xff9933,
+}
+
+export const CITY_THEMES = {
+  jaipur: {
+    roadLabel: 'PINK CITY MARG',
+    accentColor: 0xf472b6,
+    buildingColors: [0xfbcfe8, 0xfda4af, 0xfed7aa, 0xfde68a],
+    treeColor: 0x15803d,
+    metroColor: 0xe11d48,
+    truckBody: 0xdb2777,
+    truckTrim: 0xfbbf24,
+  },
+  bengaluru: {
+    roadLabel: 'HSR SILICON LOOP',
+    accentColor: 0xa855f7,
+    buildingColors: [0xcbd5e1, 0xddd6fe, 0xbae6fd, 0xfef08a],
+    treeColor: 0xf472b6, // iconic pink tabebuia blossom trees!
+    metroColor: 0x7e22ce,
+    truckBody: 0x046a38,
+    truckTrim: 0xfacc15,
+  },
+  indore: {
+    roadLabel: 'RAJWADA EXPRESS',
+    accentColor: 0xeab308,
+    buildingColors: [0xfef3c7, 0xfde68a, 0xfed7aa, 0xd1fae5],
+    treeColor: 0x046a38,
+    metroColor: 0xd97706,
+    truckBody: 0x065f46,
+    truckTrim: 0xfbbf24,
+  },
+  varanasi: {
+    roadLabel: 'GHAT CORRIDOR',
+    accentColor: 0xea580c,
+    buildingColors: [0xfdba74, 0xfed7aa, 0xfef08a, 0xfecaca],
+    treeColor: 0x15803d,
+    metroColor: 0xc2410c,
+    truckBody: 0xea580c,
+    truckTrim: 0xfef08a,
+  },
+  pune: {
+    roadLabel: 'DECCAN RING ROAD',
+    accentColor: 0xff9933,
+    buildingColors: [0xfed7aa, 0xe2e8f0, 0xbfdbfe, 0xfde68a],
+    treeColor: 0x16a34a,
+    metroColor: 0x0284c7,
+    truckBody: 0x0f8a4d,
+    truckTrim: 0xff9933,
+  },
+  chennai: {
+    roadLabel: 'MARINA COAST ROAD',
+    accentColor: 0x0284c7,
+    buildingColors: [0xbae6fd, 0xfef3c7, 0xfed7aa, 0xd1fae5],
+    treeColor: 0x059669,
+    metroColor: 0x0369a1,
+    truckBody: 0x0284c7,
+    truckTrim: 0xfbbf24,
+  },
+  kolkata: {
+    roadLabel: 'HOWRAH JOY ROAD',
+    accentColor: 0xfacc15,
+    buildingColors: [0xfef08a, 0xfecaca, 0xfed7aa, 0xe0e7ff],
+    treeColor: 0x15803d,
+    metroColor: 0xca8a04,
+    truckBody: 0xeab308, // iconic yellow taxi nod!
+    truckTrim: 0x1f2937,
+  },
+  kochi: {
+    roadLabel: 'BACKWATER CAUSEWAY',
+    accentColor: 0x10b981,
+    buildingColors: [0xd1fae5, 0xbae6fd, 0xfef3c7, 0xfed7aa],
+    treeColor: 0x047857,
+    metroColor: 0x0891b2,
+    truckBody: 0x0d9488,
+    truckTrim: 0xfef08a,
+  },
+}
+
+export function getCityTheme(cityId = '') {
+  if (CITY_THEMES[cityId]) return CITY_THEMES[cityId]
+
+  // Deterministic procedural theme for ANY user-searched Indian city!
+  const palettes = Object.values(CITY_THEMES)
+  const hash = hashString(cityId)
+  const picked = palettes[hash % palettes.length] || DEFAULT_CITY_THEME
+  const roadNames = ['SWACHH MARG', 'HERITAGE LOOP', 'GANDHI ROAD', 'STATION AVENUE', 'LAKE CORRIDOR']
+  return {
+    ...picked,
+    roadLabel: roadNames[(hash >> 3) % roadNames.length],
+  }
+}
+
+export const KALESH_SHOP_LABELS = [
+  'CHAI TAPRI',
+  'AUTO STAND',
+  'SWACHH HQ',
+  'SABZI MANDI',
+  'PAAN PALACE',
+  'METRO GATE',
+  'DOSA POINT',
+  'DHABA 24x7',
+]
+
+export const KALESH_PICKUP_LEGEND = [
+  { id: 'bag', icon: '🗑️', label: 'Kachra Bag', effect: '+Score & Combo', ring: 'emerald' },
+  { id: 'chai', icon: '☕', label: 'Garam Chai', effect: '+55% Turbo Speed', ring: 'amber' },
+  { id: 'chappal', icon: '🩴', label: 'E-Challan Ammo', effect: 'SPACE: Throw at Bot!', ring: 'sky' },
+  { id: 'nimbu', icon: '🍋', label: 'Nimbu Mirchi', effect: 'TRAP: Inverts Steer!', ring: 'red' },
+  { id: 'pichkari', icon: '🫗', label: 'Pichkari Splat', effect: 'TRAP: Splashes Screen!', ring: 'red' },
+]

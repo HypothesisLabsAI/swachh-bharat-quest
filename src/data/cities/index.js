@@ -67,15 +67,3 @@ export function getCleanlinessTier(score) {
   )
   return match || CLEANLINESS_LEVELS[0]
 }
-
-// Helper to show how many points remain until the next Cleanliness Level.
-export function getNextLevelInfo(score) {
-  const current = getCleanlinessTier(score)
-  const next = CLEANLINESS_LEVELS.find((tier) => tier.level === current.level + 1)
-  if (!next) return null
-  return {
-    nextLevel: next.level,
-    nextLabel: next.label,
-    pointsNeeded: Math.max(0, next.min - score),
-  }
-}

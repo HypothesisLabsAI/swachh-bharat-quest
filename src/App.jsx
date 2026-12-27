@@ -1,13 +1,29 @@
-import { useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { CITIES, getCleanlinessTier } from './data/cities'
 import {
-  applyDilemmaChoice,
+  applyCivicRapidFireResult,
   applyKachraGaadiResult,
+  applyKaleshRaceResult,
+  applyLandmarkDefenseResult,
   applyNalaBlitzResult,
+  applyTrafficPatrolResult,
   createInitialCityStates,
+  getCityStars,
+  getRandomDesiQuip,
   resetCityState,
-  restoreLandmark,
 } from './engine/cleanlinessEngine'
+import {
+  MAX_CITY_LEVEL,
+  addCityXp,
+  applyZoneCleanup,
+  spawnDirtHurdle,
+} from './engine/progressionEngine'
+import {
+  buildCustomCity,
+  loadCustomCities,
+  saveCustomCities,
+  slugifyCity,
+} from './services/citySearchService'
 import { ensureAnonymousPlayer } from './services/firebase'
 import {
   buildDefaultLeaderboard,
@@ -15,20 +31,47 @@ import {
   resetLocalLeaderboard,
   subscribeToLeaderboard,
 } from './services/leaderboardService'
-import IndiaMap from './components/IndiaMap'
+import {
+  isSoundEnabled,
+  playClick,
+  playDholCelebration,
+  playFail,
+  playSuccess,
+  setSoundEnabled as persistSoundEnabled,
+} from './services/soundEngine'
+import GameHudBar from './components/GameHudBar'
+import GameVfxOverlay from './components/GameVfxOverlay'
+import CitySearchBar from './components/CitySearchBar'
 import CityStatsPanel from './components/CityStatsPanel'
-import DilemmaCard from './components/DilemmaCard'
-import LandmarkRestoration from './components/LandmarkRestoration'
-import KachraGaadiQuest from './components/KachraGaadiQuest'
-import NalaBlitzQuest from './components/NalaBlitzQuest'
 import LeaderboardPanel from './components/LeaderboardPanel'
 
-const QUEST_TABS = [
-  { id: 'dilemma', label: 'Ward Dilemma' },
-  { id: 'landmark', label: 'Landmark' },
-  { id: 'kachra', label: '7 AM Kachra Gaadi' },
-  { id: 'nala', label: 'Pre-Monsoon Nala Blitz' },
+// Lazy-load heavy 3D, Canvas, and Leaflet modules so first paint stays fast!
+const CityHub3D = lazy(() => import('./components/CityHub3D'))
+const SwachhKaleshGame = lazy(() => import('./components/SwachhKaleshGame'))
+const TrafficPatrolGame = lazy(() => import('./components/TrafficPatrolGame'))
+const LandmarkDefenseGame = lazy(() => import('./components/LandmarkDefenseGame'))
+const KachraGaadiQuest = lazy(() => import('./components/KachraGaadiQuest'))
+const NalaBlitzQuest = lazy(() => import('./components/NalaBlitzQuest'))
+const DilemmaCard = lazy(() => import('./components/DilemmaCard'))
+const IndiaMap = lazy(() => import('./components/IndiaMap'))
+
+const ARCADE_MODES = [
+  { id: 'hub', icon: '🏙️', label: 'Mera Shehar 3D' },
+  { id: 'kalesh', icon: '🏎️', label: 'Galli Race 3D' },
+  { id: 'traffic', icon: '🚦', label: 'Batti Tod Mat' },
+  { id: 'landmark', icon: '🩴', label: 'Chappal & Challan' },
+  { id: 'kachra', icon: '🚛', label: 'Gaadiwala Aaya!' },
+  { id: 'nala', icon: '🌊', label: 'Nala Safai Rush' },
+  { id: 'dilemma', icon: '🎤', label: 'Swachh Tamasha' },
 ]
+
+function GameLoader({ label = 'Loading game...' }) {
+  return (
+    <div className="flex h-[340px] w-full items-center justify-center bg-slate-900 text-sm font-black text-saffron sm:h-[400px]">
+      {label}
+    </div>
+  )
+}
 
 function buildMissionEvent(updatedCity, type) {
   const tier = getCleanlinessTier(updatedCity.stats.cleanlinessScore)
@@ -38,25 +81,47 @@ function buildMissionEvent(updatedCity, type) {
     cityState: updatedCity.state,
     type,
     cleanlinessScore: updatedCity.stats.cleanlinessScore,
-    level: tier.level,
+    level: updatedCity.level || tier.level,
     levelLabel: tier.label,
     timestamp: Date.now(),
   }
 }
 
 function App() {
-  // Store mutable stats per city so progress persists as you switch cities.
-  const [cityStates, setCityStates] = useState(() =>
-    createInitialCityStates(CITIES),
-  )
-  // Default to Jaipur so the stats panel and quests load immediately.
-  const [selectedCityId, setSelectedCityId] = useState('jaipur')
-  const [activeTab, setActiveTab] = useState('dilemma')
+  // Read saved custom cities once and reuse for initial state.
+  const initialCustomRef = useRef(null)
+  if (initialCustomRef.current === null) {
+    initialCustomRef.current = loadCustomCities()
+  }
 
-  // Firebase anonymous player + single-document national leaderboard state.
+  const [customCities, setCustomCities] = useState(initialCustomRef.current)
+  const allBaseCities = useMemo(
+    () => [...CITIES, ...customCities].sort((a, b) => a.name.localeCompare(b.name)),
+    [customCities],
+  )
+  const existingCityIds = useMemo(
+    () => new Set(allBaseCities.map((c) => c.id)),
+    [allBaseCities],
+  )
+
+  const [cityStates, setCityStates] = useState(() =>
+    createInitialCityStates([...CITIES, ...initialCustomRef.current]),
+  )
+  const [selectedCityId, setSelectedCityId] = useState('jaipur')
+  const [activeGame, setActiveGame] = useState('hub')
+
+  const [soundEnabled, setSoundEnabled] = useState(() => isSoundEnabled())
+  const [streak, setStreak] = useState(0)
+  const [missionCounter, setMissionCounter] = useState(0)
+  const [isShaking, setIsShaking] = useState(false)
+  const [popups, setPopups] = useState([])
+  const [confettiBurstId, setConfettiBurstId] = useState(0)
+  const [banner, setBanner] = useState(null)
+  const vfxIdRef = useRef(0)
+
   const [player, setPlayer] = useState(null)
   const [leaderboardEntries, setLeaderboardEntries] = useState(() =>
-    buildDefaultLeaderboard(CITIES),
+    buildDefaultLeaderboard([...CITIES, ...initialCustomRef.current]),
   )
   const [leaderboardMode, setLeaderboardMode] = useState('local')
   const [pendingEvents, setPendingEvents] = useState([])
@@ -81,7 +146,10 @@ function App() {
 
     const unsubscribe = subscribeToLeaderboard(CITIES, (payload) => {
       if (!active) return
-      setLeaderboardEntries(payload.entries)
+      setLeaderboardEntries({
+        ...buildDefaultLeaderboard(initialCustomRef.current),
+        ...payload.entries,
+      })
       setLeaderboardMode(payload.mode)
     })
 
@@ -91,199 +159,451 @@ function App() {
     }
   }, [])
 
-  const liveCities = CITIES.map((city) => cityStates[city.id] || city)
+  const liveCities = allBaseCities.map((city) => cityStates[city.id] || resetCityState(city))
   const selectedCity = cityStates[selectedCityId] || liveCities[0] || null
+  const totalStars = liveCities.reduce((sum, city) => sum + getCityStars(city), 0)
+  const maxStars = liveCities.length * 3
+
+  function spawnPopup(text, tone = 'good', top = '32%') {
+    const id = ++vfxIdRef.current
+    setPopups((prev) => [...prev, { id, text, tone, top }])
+    setTimeout(() => {
+      setPopups((prev) => prev.filter((item) => item.id !== id))
+    }, 1450)
+  }
+
+  function triggerShake() {
+    setIsShaking(false)
+    requestAnimationFrame(() => setIsShaking(true))
+    setTimeout(() => setIsShaking(false), 360)
+  }
+
+  function triggerCelebration(subtitle, title) {
+    const id = ++vfxIdRef.current
+    setConfettiBurstId(id)
+    setBanner({ id, subtitle, title })
+    playDholCelebration()
+    setTimeout(() => {
+      setBanner((prev) => (prev?.id === id ? null : prev))
+    }, 2600)
+  }
 
   function queueMission(updatedCity, type) {
     setSyncMessage('')
     setPendingEvents((prev) => [...prev, buildMissionEvent(updatedCity, type)])
   }
 
-  function handleDilemmaChoice(cityId, dilemma, choice) {
-    const currentCity = cityStates[cityId]
-    if (!currentCity) return
-    const updated = applyDilemmaChoice(currentCity, dilemma, choice)
-    if (updated === currentCity) return
-    setCityStates((prev) => ({ ...prev, [cityId]: updated }))
-    queueMission(updated, 'dilemma')
+  function applyProgression(afterCity, zoneId, xpAmount, kind, isPerfect = false) {
+    const cleaned = applyZoneCleanup(afterCity, zoneId, isPerfect ? 26 : 18)
+    const xpResult = addCityXp(cleaned, xpAmount)
+    let finalCity = xpResult.city
+
+    const nextCount = missionCounter + 1
+    setMissionCounter(nextCount)
+
+    let hurdleSpawned = null
+    if (nextCount % 2 === 0 && !isPerfect) {
+      const hRes = spawnDirtHurdle(finalCity)
+      finalCity = hRes.city
+      hurdleSpawned = hRes.hurdle
+    }
+
+    const nextStreak = streak + 1
+    setStreak(nextStreak)
+
+    spawnPopup(
+      `+${xpAmount} XP${nextStreak >= 2 ? ` · 🔥x${nextStreak}` : ''}`,
+      'good',
+      '30%',
+    )
+
+    if (xpResult.leveledUp) {
+      triggerCelebration(
+        `LEVEL UP! ${finalCity.name.toUpperCase()}`,
+        `Reached Level ${xpResult.newLevel}/${MAX_CITY_LEVEL}! ${getRandomDesiQuip(kind)}`,
+      )
+    } else if (isPerfect) {
+      triggerCelebration('VICTORY!', getRandomDesiQuip(kind))
+    } else {
+      playSuccess(nextStreak)
+      spawnPopup(getRandomDesiQuip(kind), 'good', '40%')
+    }
+
+    if (hurdleSpawned) {
+      setTimeout(() => {
+        spawnPopup(
+          `${hurdleSpawned.icon} ${hurdleSpawned.title} (-${hurdleSpawned.dropAmount}%)`,
+          'bad',
+          '48%',
+        )
+      }, 650)
+    }
+
+    return finalCity
   }
 
-  function handleRestoreLandmark(cityId) {
-    const currentCity = cityStates[cityId]
-    if (!currentCity) return
-    const updated = restoreLandmark(currentCity)
-    if (updated === currentCity) return
-    setCityStates((prev) => ({ ...prev, [cityId]: updated }))
-    queueMission(updated, 'landmark')
-  }
+  function handleAddCustomCity(location) {
+    const slug = slugifyCity(location.name)
+    if (existingCityIds.has(slug)) {
+      setSelectedCityId(slug)
+      setActiveGame('hub')
+      spawnPopup(`Opened ${location.name}!`, 'horn', '26%')
+      return
+    }
 
-  function handleKachraGaadiComplete(cityId, result) {
-    const currentCity = cityStates[cityId]
-    if (!currentCity) return
-    const updated = applyKachraGaadiResult(currentCity, result)
-    if (updated === currentCity) return
-    setCityStates((prev) => ({ ...prev, [cityId]: updated }))
-    queueMission(updated, 'kachra-gaadi')
-  }
+    const newCity = buildCustomCity(location)
+    const nextCustom = [...customCities, newCity]
+    setCustomCities(nextCustom)
+    saveCustomCities(nextCustom)
 
-  function handleNalaBlitzComplete(cityId, result) {
-    const currentCity = cityStates[cityId]
-    if (!currentCity) return
-    const updated = applyNalaBlitzResult(currentCity, result)
-    if (updated === currentCity) return
-    setCityStates((prev) => ({ ...prev, [cityId]: updated }))
-    queueMission(updated, 'nala-blitz')
-  }
-
-  function handleResetCity(cityId) {
-    const originalCity = CITIES.find((city) => city.id === cityId)
-    if (!originalCity) return
-    setCityStates((prev) => ({
+    setCityStates((prev) => ({ ...prev, [newCity.id]: resetCityState(newCity) }))
+    setLeaderboardEntries((prev) => ({
       ...prev,
-      [cityId]: resetCityState(originalCity),
+      ...buildDefaultLeaderboard([newCity]),
     }))
+    setSelectedCityId(newCity.id)
+    setActiveGame('hub')
+    playDholCelebration()
+    spawnPopup(`Added ${newCity.name} 3D Hub! 🏙️`, 'good', '28%')
+  }
+
+  function handleRemoveCustomCity(cityId) {
+    playClick()
+    const nextCustom = customCities.filter((c) => c.id !== cityId)
+    setCustomCities(nextCustom)
+    saveCustomCities(nextCustom)
+    setCityStates((prev) => {
+      const copy = { ...prev }
+      delete copy[cityId]
+      return copy
+    })
+    setLeaderboardEntries((prev) => {
+      const copy = { ...prev }
+      delete copy[cityId]
+      return copy
+    })
+    if (selectedCityId === cityId) setSelectedCityId('jaipur')
+  }
+
+  function handleEnterZone(zone) {
+    playClick()
+    setActiveGame(zone.targetTab)
+  }
+
+  function handleTriggerHurdle() {
+    if (!selectedCity) return
+    playFail()
+    triggerShake()
+    const res = spawnDirtHurdle(selectedCity)
+    setCityStates((prev) => ({ ...prev, [selectedCity.id]: res.city }))
+    spawnPopup(
+      `${res.hurdle.icon} ${res.hurdle.title} (-${res.hurdle.dropAmount}%)`,
+      'bad',
+      '28%',
+    )
+  }
+
+  function finishGame(cityId, zoneId, missionType, quipKind, xp, isPerfect, updater) {
+    const cur = cityStates[cityId]
+    if (!cur) return
+    const updated = updater(cur)
+    const finalCity = applyProgression(updated, zoneId, xp, quipKind, isPerfect)
+    setCityStates((prev) => ({ ...prev, [cityId]: finalCity }))
+    queueMission(finalCity, missionType)
+  }
+
+  const handleKaleshComplete = (cityId, result) =>
+    finishGame(
+      cityId,
+      'bazaar',
+      'swachh-kalesh',
+      'kachra',
+      (result.wonRace ? 180 : 90) + result.bagsCollected * 15 + result.challansLanded * 35,
+      result.wonRace,
+      (cur) => applyKaleshRaceResult(cur, result),
+    )
+
+  const handleTrafficComplete = (cityId, result) =>
+    finishGame(
+      cityId,
+      'traffic',
+      'traffic-patrol',
+      'traffic',
+      80 + result.challans * 30 + (result.reachedGoal ? 60 : 0),
+      result.violations === 0 && result.reachedGoal,
+      (cur) => applyTrafficPatrolResult(cur, result),
+    )
+
+  const handleDefenseComplete = (cityId, result) =>
+    finishGame(
+      cityId,
+      'landmark',
+      'landmark',
+      'landmark',
+      (result.won ? 160 : 75) + result.blasted * 12,
+      result.won,
+      (cur) => applyLandmarkDefenseResult(cur, result),
+    )
+
+  const handleKachraComplete = (cityId, result) =>
+    finishGame(
+      cityId,
+      'colony',
+      'kachra-gaadi',
+      'kachra',
+      70 + result.correctCount * 30,
+      result.correctCount === result.totalItems,
+      (cur) => applyKachraGaadiResult(cur, result),
+    )
+
+  const handleNalaComplete = (cityId, result) =>
+    finishGame(
+      cityId,
+      'nala',
+      'nala-blitz',
+      'nala',
+      75 + result.clearedCount * 40,
+      result.clearedCount === result.totalDrains,
+      (cur) => applyNalaBlitzResult(cur, result),
+    )
+
+  const handleCivicComplete = (cityId, result) =>
+    finishGame(
+      cityId,
+      'ward',
+      'civic-quiz',
+      'dilemma',
+      60 + result.correctCount * 30,
+      result.correctCount === result.total,
+      (cur) => applyCivicRapidFireResult(cur, result),
+    )
+
+  function handleQuestMiss(message) {
+    setStreak(0)
+    triggerShake()
+    spawnPopup(message || 'Oops! Try again!', 'bad', '36%')
+  }
+
+  function handleToggleSound() {
+    const next = !soundEnabled
+    setSoundEnabled(next)
+    persistSoundEnabled(next)
+    if (next) {
+      playClick()
+      spawnPopup('Sound ON 🔊', 'horn', '24%')
+    }
+  }
+
+  function handleSelectCity(cityId) {
+    playClick()
+    setSelectedCityId(cityId)
+  }
+
+  function buildShareText() {
+    const cityName = selectedCity?.name || 'India'
+    const lvl = selectedCity?.level || 1
+    const score = selectedCity?.stats?.cleanlinessScore ?? 0
+    return `Mera Shehar (${cityName}) Level ${lvl}/${MAX_CITY_LEVEL} (${score}% Clean) on Swachh Bharat Quest! 🇮🇳 Galli Race 3D & Chappal & Challan khel ke mera score tod ke dikhao!`
+  }
+
+  function handleShareWhatsApp() {
+    playClick()
+    window.open(
+      `https://wa.me/?text=${encodeURIComponent(buildShareText() + ' ' + window.location.href)}`,
+      '_blank',
+      'noopener,noreferrer',
+    )
+  }
+
+  function handleShareX() {
+    playClick()
+    window.open(
+      `https://twitter.com/intent/tweet?text=${encodeURIComponent(buildShareText())}&url=${encodeURIComponent(window.location.href)}`,
+      '_blank',
+      'noopener,noreferrer',
+    )
+  }
+
+  function handleCopyShare() {
+    playClick()
+    navigator.clipboard?.writeText(`${buildShareText()} ${window.location.href}`).catch(() => {})
+    spawnPopup('Share link copied! 📋', 'horn', '26%')
   }
 
   async function handleSyncBatch() {
     if (!pendingEvents.length || isSyncing) return
     setIsSyncing(true)
     setSyncMessage('')
-
     try {
       const result = await flushMissionBatch({
         uid: player?.uid,
         pendingEvents,
-        cities: CITIES,
+        cities: allBaseCities,
         currentEntries: leaderboardEntries,
       })
       setLeaderboardEntries(result.entries)
       setPendingEvents([])
+      playSuccess(streak + 1)
       setSyncMessage(
-        `Synced ${result.syncedCount} mission${result.syncedCount === 1 ? '' : 's'} in 1 batched write${result.mode === 'firebase' ? ' to Firebase!' : ' (local preview).'}`,
+        `Synced ${result.syncedCount} game${result.syncedCount === 1 ? '' : 's'} in 1 batched write${result.mode === 'firebase' ? ' to Firebase!' : ' (local preview).'}`,
       )
     } catch {
-      setSyncMessage('Could not sync right now — your missions remain queued safely.')
+      playFail()
+      triggerShake()
+      setSyncMessage('Could not sync right now — your scores remain queued safely.')
     } finally {
       setIsSyncing(false)
     }
   }
 
   function handleResetLocalBoard() {
-    setLeaderboardEntries(resetLocalLeaderboard(CITIES))
+    playClick()
+    setLeaderboardEntries(resetLocalLeaderboard(allBaseCities))
     setPendingEvents([])
     setSyncMessage('Local leaderboard reset to starter city scores.')
   }
 
-  function isTabCompleted(tabId) {
-    if (!selectedCity) return false
-    if (tabId === 'dilemma') {
-      return (selectedCity.completedDilemmaIds?.length || 0) > 0
-    }
-    if (tabId === 'landmark') return Boolean(selectedCity.landmarkRestored)
-    if (tabId === 'kachra') return Boolean(selectedCity.kachraGaadiCompleted)
-    if (tabId === 'nala') return Boolean(selectedCity.nalaBlitzCompleted)
-    return false
-  }
-
   return (
-    <div className="min-h-screen bg-cream flex flex-col">
-      {/* Decorative top accent bar in warm Indian tricolor tones */}
-      <div className="h-2 w-full bg-gradient-to-r from-saffron via-cream-warm to-emerald-india" />
+    <div className={`min-h-screen bg-cream flex flex-col ${isShaking ? 'sbq-shake' : ''}`}>
+      <GameVfxOverlay popups={popups} confettiBurstId={confettiBurstId} banner={banner} />
 
-      {/* Header bar */}
-      <header className="mx-auto w-full max-w-6xl px-4 sm:px-6 pt-5 pb-4 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2">
-        <div>
-          <span className="inline-block rounded-full bg-emerald-india/10 text-emerald-india text-[11px] font-semibold tracking-wider uppercase px-3 py-1 mb-2">
-            5-Level Civic Strategy Game
-          </span>
-          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-emerald-india">
-            Swachh Bharat <span className="text-saffron-deep">Quest</span>
-          </h1>
-        </div>
-        <p className="text-sm text-ink/75 max-w-md sm:text-right">
-          Raise cities to Level 5, sync missions in one batch, and climb the
-          national leaderboard!
-        </p>
-      </header>
+      <GameHudBar
+        totalStars={totalStars}
+        maxStars={maxStars}
+        selectedCity={selectedCity}
+        soundEnabled={soundEnabled}
+        onToggleSound={handleToggleSound}
+      />
 
-      {/* Main layout: India map + tabbed quests on left, 5-level stats panel on right */}
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 sm:px-6 pb-8 flex flex-col gap-6">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-          <div className="lg:col-span-2 flex flex-col gap-4">
-            <IndiaMap
-              cities={liveCities}
-              selectedCityId={selectedCity?.id}
-              onSelectCity={setSelectedCityId}
-            />
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 sm:px-6 pt-4 pb-8 flex flex-col gap-5">
+        <CitySearchBar
+          existingCityIds={existingCityIds}
+          customCities={customCities}
+          onAddCity={handleAddCustomCity}
+          onSelectCity={handleSelectCity}
+          onRemoveCustomCity={handleRemoveCustomCity}
+        />
 
-            {/* Quest switcher tabs */}
-            <div className="flex flex-wrap gap-2" role="tablist" aria-label="City Quests">
-              {QUEST_TABS.map((tab) => {
-                const isActive = activeTab === tab.id
-                const done = isTabCompleted(tab.id)
+        {/* ONE UNIFIED MULTI-GAME ARCADE WINDOW */}
+        {selectedCity && (
+          <section className="overflow-hidden rounded-3xl border-[3px] border-ink bg-white shadow-[6px_6px_0_#1F2A24]">
+            <div className="flex flex-wrap items-center gap-1.5 border-b-[3px] border-ink bg-ink px-3 py-2.5">
+              {ARCADE_MODES.map((mode) => {
+                const isActive = activeGame === mode.id
                 return (
                   <button
-                    key={tab.id}
+                    key={mode.id}
                     type="button"
-                    role="tab"
-                    aria-selected={isActive}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`cursor-pointer rounded-full border px-4 py-2 text-xs font-bold transition-colors ${
+                    onClick={() => {
+                      playClick()
+                      setActiveGame(mode.id)
+                    }}
+                    className={`cursor-pointer rounded-xl border-2 px-3 py-1.5 text-[11px] font-black transition-all ${
                       isActive
-                        ? 'border-emerald-india bg-emerald-india text-white shadow-sm'
-                        : 'border-cream-warm bg-white text-ink/80 hover:border-saffron'
+                        ? 'border-saffron bg-saffron text-ink shadow-[2px_2px_0_#fff]'
+                        : 'border-white/15 bg-white/10 text-cream hover:bg-white/20'
                     }`}
                   >
-                    {tab.label} {done ? '✓' : ''}
+                    {mode.icon} {mode.label}
                   </button>
                 )
               })}
             </div>
 
-            {/* Active quest panel */}
-            {activeTab === 'dilemma' && (
-              <DilemmaCard
-                city={selectedCity}
-                onChoose={handleDilemmaChoice}
-                onResetCity={handleResetCity}
-              />
-            )}
-            {activeTab === 'landmark' && (
-              <LandmarkRestoration
-                city={selectedCity}
-                onRestoreLandmark={handleRestoreLandmark}
-              />
-            )}
-            {activeTab === 'kachra' && (
-              <KachraGaadiQuest
-                key={selectedCity?.id}
-                city={selectedCity}
-                onComplete={handleKachraGaadiComplete}
-              />
-            )}
-            {activeTab === 'nala' && (
-              <NalaBlitzQuest
-                key={selectedCity?.id}
-                city={selectedCity}
-                onComplete={handleNalaBlitzComplete}
-              />
-            )}
-          </div>
+            <div key={`${selectedCity.id}-${activeGame}`}>
+              <Suspense fallback={<GameLoader />}>
+                {activeGame === 'hub' && (
+                  <CityHub3D
+                    city={selectedCity}
+                    onEnterZone={handleEnterZone}
+                    onTriggerHurdle={handleTriggerHurdle}
+                  />
+                )}
+                {activeGame === 'kalesh' && (
+                  <SwachhKaleshGame city={selectedCity} onComplete={handleKaleshComplete} />
+                )}
+                {activeGame === 'traffic' && (
+                  <TrafficPatrolGame city={selectedCity} onComplete={handleTrafficComplete} />
+                )}
+                {activeGame === 'landmark' && (
+                  <LandmarkDefenseGame city={selectedCity} onComplete={handleDefenseComplete} />
+                )}
+                {activeGame === 'kachra' && (
+                  <KachraGaadiQuest
+                    city={selectedCity}
+                    onComplete={handleKachraComplete}
+                    onMiss={handleQuestMiss}
+                  />
+                )}
+                {activeGame === 'nala' && (
+                  <NalaBlitzQuest city={selectedCity} onComplete={handleNalaComplete} />
+                )}
+                {activeGame === 'dilemma' && (
+                  <DilemmaCard city={selectedCity} onChoose={handleCivicComplete} />
+                )}
+              </Suspense>
+            </div>
 
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t-[3px] border-ink bg-cream px-4 py-2">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-black text-ink">
+                <span className="rounded-md bg-emerald-india px-2 py-0.5 text-white uppercase">
+                  {selectedCity.name}
+                </span>
+                <span>L{selectedCity.level || 1}/{MAX_CITY_LEVEL}</span>
+                <span className="text-emerald-india">
+                  {selectedCity.stats.cleanlinessScore}% Clean
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleShareWhatsApp}
+                  className="cursor-pointer rounded-lg border-2 border-ink bg-emerald-500 px-2.5 py-1 text-[11px] font-black text-white shadow-[2px_2px_0_#111]"
+                >
+                  WhatsApp
+                </button>
+                <button
+                  type="button"
+                  onClick={handleShareX}
+                  className="cursor-pointer rounded-lg border-2 border-ink bg-ink px-2.5 py-1 text-[11px] font-black text-white shadow-[2px_2px_0_#111]"
+                >
+                  Share X
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCopyShare}
+                  className="cursor-pointer rounded-lg border-2 border-ink bg-white px-2.5 py-1 text-[11px] font-black text-ink shadow-[2px_2px_0_#111]"
+                >
+                  Copy Score
+                </button>
+              </div>
+            </div>
+          </section>
+        )}
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
+          <div className="lg:col-span-2">
+            <Suspense fallback={<GameLoader label="Loading India Map..." />}>
+              <IndiaMap
+                cities={liveCities}
+                selectedCityId={selectedCity?.id}
+                onSelectCity={handleSelectCity}
+              />
+            </Suspense>
+          </div>
           <div className="lg:col-span-1">
             <CityStatsPanel
               cities={liveCities}
               selectedCity={selectedCity}
-              onSelectCity={setSelectedCityId}
+              onSelectCity={handleSelectCity}
             />
           </div>
         </div>
 
-        {/* Single-document national city leaderboard */}
         <LeaderboardPanel
           entries={leaderboardEntries}
           selectedCityId={selectedCity?.id}
-          onSelectCity={setSelectedCityId}
+          onSelectCity={handleSelectCity}
           player={player}
           mode={leaderboardMode}
           pendingCount={pendingEvents.length}
@@ -295,7 +615,7 @@ function App() {
       </main>
 
       <footer className="py-4 text-center text-xs text-ink/60 border-t border-cream-warm">
-        Built with React, Vite, Tailwind CSS, Leaflet &amp; Firebase · Map data © OpenStreetMap contributors
+        Swachh Bharat Quest · Built with React, Three.js, Canvas, Leaflet, Web Audio &amp; Firebase
       </footer>
     </div>
   )

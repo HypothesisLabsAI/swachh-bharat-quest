@@ -1,19 +1,26 @@
-import {
-  CLEANLINESS_LEVELS,
-  getCleanlinessTier,
-  getNextLevelInfo,
-} from '../data/cities'
+import { getCleanlinessTier } from '../data/cities'
+import { MAX_CITY_LEVEL, getLevelProgressFromXp } from '../engine/progressionEngine'
+import { getCityStars } from '../engine/cleanlinessEngine'
 
-// Small badge showing the last change to a stat (e.g. +8 or -8).
+function StarStrip({ count }) {
+  return (
+    <span className="inline-flex items-center gap-0.5 text-sm" aria-label={`${count} out of 3 stars`}>
+      {[1, 2, 3].map((n) => (
+        <span key={n} className={n <= count ? 'opacity-100' : 'opacity-25 grayscale'}>
+          ⭐
+        </span>
+      ))}
+    </span>
+  )
+}
+
 function DeltaBadge({ delta }) {
   if (!delta) return null
   const isPositive = delta > 0
   return (
     <span
       className={`ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-        isPositive
-          ? 'bg-emerald-india/15 text-emerald-india'
-          : 'bg-red-100 text-red-700'
+        isPositive ? 'bg-emerald-india/15 text-emerald-india' : 'bg-red-100 text-red-700'
       }`}
     >
       {isPositive ? `+${delta}` : delta}
@@ -21,18 +28,17 @@ function DeltaBadge({ delta }) {
   )
 }
 
-// Reusable progress bar for percentage-based city stats.
 function StatBar({ label, value, barClass, delta }) {
   return (
     <div>
       <div className="mb-1 flex items-center justify-between text-xs">
-        <span className="font-medium text-ink/75">{label}</span>
-        <span className="flex items-center font-bold text-ink">
-          {value}/100
+        <span className="font-bold text-ink/75">{label}</span>
+        <span className="flex items-center font-black text-ink">
+          {value}%
           <DeltaBadge delta={delta} />
         </span>
       </div>
-      <div className="h-2 w-full overflow-hidden rounded-full bg-cream-warm">
+      <div className="h-2.5 w-full overflow-hidden rounded-full border border-ink/20 bg-cream-warm">
         <div
           className={`h-full rounded-full transition-all duration-500 ${barClass}`}
           style={{ width: `${value}%` }}
@@ -42,135 +48,95 @@ function StatBar({ label, value, barClass, delta }) {
   )
 }
 
-function formatPopulation(population) {
-  return `${(population / 1000000).toFixed(1)}M`
-}
-
 function CityStatsPanel({ cities, selectedCity, onSelectCity }) {
   const tier = selectedCity
     ? getCleanlinessTier(selectedCity.stats.cleanlinessScore)
     : null
-  const nextLevel = selectedCity
-    ? getNextLevelInfo(selectedCity.stats.cleanlinessScore)
+  const prog = selectedCity
+    ? getLevelProgressFromXp(selectedCity.totalXp || 0)
     : null
   const lastDeltas = selectedCity?.lastDecision?.deltas || {}
-  const lastCost = selectedCity?.lastDecision?.costLakhs || 0
-  const dilemmaDone = (selectedCity?.completedDilemmaIds?.length || 0) > 0
 
   return (
-    <aside className="flex flex-col gap-4 rounded-3xl border border-saffron/30 bg-white/95 p-6 shadow-lg">
-      {/* Quick city switcher pills */}
+    <aside className="flex flex-col gap-4 rounded-3xl border-[3px] border-ink bg-white p-5 shadow-[5px_5px_0_#1F2A24]">
       <div>
-        <div className="mb-2 flex items-center justify-between">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-ink/55">
-            Select a City ({cities.length})
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
+        <p className="mb-2 text-[11px] font-black uppercase tracking-wider text-ink/55">
+          Select a City ({cities.length})
+        </p>
+        <div className="flex flex-wrap gap-1.5">
           {cities.map((city) => {
             const cityTier = getCleanlinessTier(city.stats.cleanlinessScore)
+            const cityProg = getLevelProgressFromXp(city.totalXp || 0)
             const isActive = selectedCity?.id === city.id
             return (
               <button
                 key={city.id}
                 type="button"
                 onClick={() => onSelectCity(city.id)}
-                className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                className={`flex cursor-pointer items-center gap-1 rounded-full border-2 px-2.5 py-1 text-[11px] font-black transition-colors ${
                   isActive
-                    ? 'border-emerald-india bg-emerald-india text-white shadow-sm'
-                    : 'border-cream-warm bg-cream text-ink/80 hover:border-saffron'
+                    ? 'border-ink bg-emerald-india text-white shadow-[2px_2px_0_#111]'
+                    : 'border-cream-warm bg-cream text-ink/80 hover:border-ink'
                 }`}
               >
                 <span
-                  className="h-2.5 w-2.5 rounded-full border border-white/80"
+                  className="h-2 w-2 rounded-full"
                   style={{ backgroundColor: cityTier.color }}
                 />
                 {city.name}
-                <span className="text-[10px] opacity-80">L{cityTier.level}</span>
+                <span className="text-[9px] opacity-80">L{cityProg.level}</span>
               </button>
             )
           })}
         </div>
       </div>
 
-      {/* Selected city details */}
-      {selectedCity && (
+      {selectedCity && prog && (
         <>
-          <div className="border-t border-cream-warm pt-4">
-            <div className="flex items-start justify-between gap-3">
+          <div className="border-t-2 border-cream-warm pt-4">
+            <div className="flex items-start justify-between gap-2">
               <div>
-                <h2 className="text-2xl font-extrabold text-emerald-india">
+                <h2 className="text-2xl font-black text-emerald-india">
                   {selectedCity.name}
                 </h2>
-                <p className="text-sm text-ink/65">
+                <p className="text-xs font-bold text-ink/65">
                   {selectedCity.state} · {selectedCity.nickname}
                 </p>
               </div>
-              <span
-                className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${tier.bgClass} ${tier.textClass}`}
-              >
-                L{tier.level} · {tier.label}
-              </span>
+              <div className="shrink-0 text-right">
+                <span
+                  className={`inline-block rounded-full border border-ink/20 px-2.5 py-0.5 text-[11px] font-black ${tier.bgClass} ${tier.textClass}`}
+                >
+                  L{prog.level}/{MAX_CITY_LEVEL}
+                </span>
+                <div className="mt-1">
+                  <StarStrip count={getCityStars(selectedCity)} />
+                </div>
+              </div>
             </div>
 
-            {/* Cleanliness Score + 5-Level Visual Stepper */}
-            <div className="mt-4 rounded-2xl bg-cream p-4 border border-cream-warm">
-              <div className="flex items-baseline justify-between mb-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-ink/60">
-                  Cleanliness Score
-                </span>
-                <span className="flex items-center">
-                  <span className={`text-3xl font-extrabold ${tier.textClass}`}>
-                    {selectedCity.stats.cleanlinessScore}
-                    <span className="text-sm font-semibold text-ink/45">
-                      /100
-                    </span>
-                  </span>
+            <div className="mt-3 rounded-2xl border-2 border-ink/15 bg-cream p-3.5">
+              <div className="mb-1 flex items-center justify-between text-xs font-black">
+                <span className="uppercase text-ink/60">Cleanliness</span>
+                <span className={`text-2xl ${tier.textClass}`}>
+                  {selectedCity.stats.cleanlinessScore}%
                   <DeltaBadge delta={lastDeltas.cleanlinessScore} />
                 </span>
               </div>
-
-              {/* 5-Level segmented progress indicator */}
-              <div className="grid grid-cols-5 gap-1.5 mt-2">
-                {CLEANLINESS_LEVELS.map((lvl) => {
-                  const reached = tier.level >= lvl.level
-                  return (
-                    <div key={lvl.level} className="text-center">
-                      <div
-                        className={`h-2.5 rounded-full transition-all duration-500 ${
-                          reached ? lvl.barClass : 'bg-cream-warm'
-                        }`}
-                      />
-                      <span
-                        className={`mt-1 block text-[10px] font-bold ${
-                          reached ? 'text-ink' : 'text-ink/35'
-                        }`}
-                      >
-                        L{lvl.level}
-                      </span>
-                    </div>
-                  )
-                })}
+              <div className="h-2.5 w-full overflow-hidden rounded-full border border-ink/25 bg-white">
+                <div
+                  className={`h-full transition-all duration-500 ${prog.tier.barClass}`}
+                  style={{ width: `${Math.max(4, prog.progressPct)}%` }}
+                />
               </div>
-
-              <p className="mt-2 text-[11px] font-medium text-ink/65">
-                {nextLevel ? (
-                  <>
-                    <span className="font-bold text-ink">
-                      {nextLevel.pointsNeeded} pts
-                    </span>{' '}
-                    to Level {nextLevel.nextLevel}: {nextLevel.nextLabel}
-                  </>
-                ) : (
-                  <span className="font-bold text-emerald-india">
-                    Max Level achieved — Swachh Champion!
-                  </span>
-                )}
+              <p className="mt-1.5 text-[10px] font-bold text-ink/65">
+                {prog.isMaxLevel
+                  ? `MAX LEVEL ${MAX_CITY_LEVEL} — SWACHH LEGEND!`
+                  : `XP: ${prog.xpIntoLevel}/${prog.xpForNextLevel} to L${prog.level + 1} · Total ${selectedCity.totalXp || 0} XP`}
               </p>
             </div>
           </div>
 
-          {/* Core civic metrics */}
           <div className="space-y-3">
             <StatBar
               label="Waste Segregation"
@@ -192,71 +158,29 @@ function CityStatsPanel({ cities, selectedCity, onSelectCity }) {
             />
           </div>
 
-          {/* Population & municipal budget */}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-2xl border border-cream-warm bg-cream/70 p-3">
-              <p className="text-[11px] font-medium text-ink/60">Population</p>
-              <p className="text-lg font-extrabold text-ink">
-                {formatPopulation(selectedCity.stats.population)}
-              </p>
-            </div>
-            <div className="rounded-2xl border border-cream-warm bg-cream/70 p-3">
-              <p className="text-[11px] font-medium text-ink/60">
-                Municipal Budget
-              </p>
-              <p className="flex flex-wrap items-center text-lg font-extrabold text-emerald-india">
-                ₹{selectedCity.stats.budgetLakhs}L
-                {lastCost > 0 && (
-                  <span className="ml-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
-                    -₹{lastCost}L
-                  </span>
-                )}
-              </p>
-            </div>
-          </div>
-
-          {/* City quest checklist */}
-          <div className="rounded-2xl border border-cream-warm bg-cream/60 p-3.5">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-ink/55 mb-2">
-              {selectedCity.name} Progress
+          <div className="rounded-2xl border-2 border-ink/15 bg-cream/70 p-3">
+            <p className="mb-2 text-[10px] font-black uppercase tracking-wider text-ink/60">
+              {selectedCity.name} Arcade High Scores
             </p>
-            <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold">
-              <span
-                className={`rounded-full px-2.5 py-0.5 ${
-                  dilemmaDone
-                    ? 'bg-emerald-india/15 text-emerald-india'
-                    : 'bg-white text-ink/55 border border-cream-warm'
-                }`}
-              >
-                {dilemmaDone ? '✓' : '○'} Dilemma
-              </span>
-              <span
-                className={`rounded-full px-2.5 py-0.5 ${
-                  selectedCity.landmarkRestored
-                    ? 'bg-emerald-india/15 text-emerald-india'
-                    : 'bg-white text-ink/55 border border-cream-warm'
-                }`}
-              >
-                {selectedCity.landmarkRestored ? '✓' : '○'} Landmark
-              </span>
-              <span
-                className={`rounded-full px-2.5 py-0.5 ${
-                  selectedCity.kachraGaadiCompleted
-                    ? 'bg-emerald-india/15 text-emerald-india'
-                    : 'bg-white text-ink/55 border border-cream-warm'
-                }`}
-              >
-                {selectedCity.kachraGaadiCompleted ? '✓' : '○'} Kachra Gaadi
-              </span>
-              <span
-                className={`rounded-full px-2.5 py-0.5 ${
-                  selectedCity.nalaBlitzCompleted
-                    ? 'bg-emerald-india/15 text-emerald-india'
-                    : 'bg-white text-ink/55 border border-cream-warm'
-                }`}
-              >
-                {selectedCity.nalaBlitzCompleted ? '✓' : '○'} Nala Blitz
-              </span>
+            <div className="grid grid-cols-2 gap-1.5 text-[11px] font-bold">
+              <div className="rounded-lg bg-white px-2 py-1 border border-cream-warm">
+                🏎️ Galli Race: <span className="font-black text-emerald-india">{selectedCity.kaleshBestScore || 0}</span>
+              </div>
+              <div className="rounded-lg bg-white px-2 py-1 border border-cream-warm">
+                🚦 Batti Tod Mat: <span className="font-black text-emerald-india">{selectedCity.trafficBestScore || 0}</span>
+              </div>
+              <div className="rounded-lg bg-white px-2 py-1 border border-cream-warm">
+                🩴 Chappal: <span className="font-black text-emerald-india">{selectedCity.defenseBestScore || 0}</span>
+              </div>
+              <div className="rounded-lg bg-white px-2 py-1 border border-cream-warm">
+                🚛 Gaadiwala: <span className="font-black text-emerald-india">{selectedCity.kachraGaadiBestScore || 0}/6</span>
+              </div>
+              <div className="rounded-lg bg-white px-2 py-1 border border-cream-warm">
+                🌊 Nala Safai: <span className="font-black text-emerald-india">{selectedCity.nalaBlitzBestCleared || 0}/4</span>
+              </div>
+              <div className="rounded-lg bg-white px-2 py-1 border border-cream-warm">
+                🎤 Tamasha: <span className="font-black text-emerald-india">{selectedCity.civicBestScore || 0}/5</span>
+              </div>
             </div>
           </div>
         </>

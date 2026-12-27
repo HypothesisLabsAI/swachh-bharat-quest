@@ -1,160 +1,178 @@
-import {
-  canAffordChoice,
-  formatEffectList,
-  getNextDilemma,
-} from '../engine/cleanlinessEngine'
+import { useEffect, useState } from 'react'
+import { playChallanStamp, playDholCelebration, playFail, playSuccess } from '../services/soundEngine'
 
-// Displays the active Ward Panchayat Dilemma decision card (or its outcome).
-function DilemmaCard({ city, onChoose, onResetCity }) {
-  if (!city) return null
+const CIVIC_SCENARIOS = [
+  {
+    q: 'A shopkeeper gives out banned single-use plastic bags. Best long-term Swachh move?',
+    options: [
+      { label: 'Supply cloth bags via women SHGs + awareness', ok: true },
+      { label: 'Ignore it unless VIPs visit the market', ok: false },
+    ],
+  },
+  {
+    q: 'How should households dispose of used AA batteries & expired medicines?',
+    options: [
+      { label: 'Mix into Wet Waste for composting', ok: false },
+      { label: 'Keep separate in Domestic Hazardous bin', ok: true },
+    ],
+  },
+  {
+    q: 'What is the #1 rule for Safaimitras (sanitation workers) cleaning drains?',
+    options: [
+      { label: 'Mechanized suction machines + full PPE gear', ok: true },
+      { label: 'Send workers inside without safety equipment', ok: false },
+    ],
+  },
+  {
+    q: 'Monsoon forecast shows heavy rain tonight. First ward priority?',
+    options: [
+      { label: 'Repaint the roadside wall', ok: false },
+      { label: 'Desilt clogged storm drains & install mesh traps', ok: true },
+    ],
+  },
+  {
+    q: 'How did Indore stay #1 cleanest city in Swachh Survekshan?',
+    options: [
+      { label: '100% door-to-door segregated pickup & citizen habit', ok: true },
+      { label: 'Dumping mixed garbage outside city limits', ok: false },
+    ],
+  },
+]
 
-  const activeDilemma = getNextDilemma(city)
-  const lastDecision = city.lastDecision
+// Fast zero-budget timed Civic Rapid-Fire Game inside the Ward Hub zone!
+function DilemmaCard({ city, onChoose }) {
+  const [phase, setPhase] = useState('intro')
+  const [index, setIndex] = useState(0)
+  const [score, setScore] = useState(0)
+  const [correct, setCorrect] = useState(0)
+  const [timeLeft, setTimeLeft] = useState(25)
 
-  // Show the outcome summary once the player has resolved the city's dilemma.
-  if (!activeDilemma) {
-    const appliedEffects = formatEffectList(lastDecision?.deltas)
+  useEffect(() => {
+    if (phase !== 'playing') return undefined
+    const id = setInterval(() => {
+      setTimeLeft((t) => (t <= 1 ? 0 : t - 1))
+    }, 1000)
+    return () => clearInterval(id)
+  }, [phase])
 
-    return (
-      <section className="rounded-3xl border border-emerald-india/30 bg-white/95 p-6 shadow-lg">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <span className="inline-block rounded-full bg-emerald-india/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-emerald-india">
-              Ward Panchayat Resolved · {city.name}
-            </span>
-            <h3 className="mt-2 text-lg font-extrabold text-ink">
-              {lastDecision?.dilemmaTitle || 'All dilemmas completed!'}
-            </h3>
-          </div>
+  useEffect(() => {
+    if (phase === 'playing' && timeLeft === 0) {
+      finish(correct, score)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [timeLeft, phase])
+
+  function start() {
+    playChallanStamp()
+    setIndex(0)
+    setScore(0)
+    setCorrect(0)
+    setTimeLeft(25)
+    setPhase('playing')
+  }
+
+  function finish(finalCorrect, finalScore) {
+    setPhase('done')
+    if (finalCorrect >= 4) playDholCelebration()
+    onChoose(city.id, {
+      correctCount: finalCorrect,
+      total: CIVIC_SCENARIOS.length,
+      score: finalScore,
+    })
+  }
+
+  function answer(isOk) {
+    const nextCorrect = isOk ? correct + 1 : correct
+    const nextScore = isOk ? score + 100 : score
+    if (isOk) playSuccess(nextCorrect)
+    else playFail()
+
+    setCorrect(nextCorrect)
+    setScore(nextScore)
+
+    if (index + 1 >= CIVIC_SCENARIOS.length) {
+      finish(nextCorrect, nextScore)
+    } else {
+      setIndex(index + 1)
+    }
+  }
+
+  const current = CIVIC_SCENARIOS[index]
+
+  return (
+    <div className="flex min-h-[360px] flex-col justify-center bg-gradient-to-br from-emerald-50 via-cream to-amber-50 p-6">
+      {phase === 'intro' && (
+        <div className="mx-auto max-w-lg text-center">
+          <span className="inline-block -skew-x-6 rounded-lg border-2 border-ink bg-emerald-400 px-3 py-1 text-[11px] font-black uppercase text-ink shadow-[2px_2px_0_#111]">
+            Municipal &amp; School Hub · {city.name}
+          </span>
+          <h3 className="mt-3 text-3xl font-black text-emerald-india">
+            Swachh Tamasha 🎤
+          </h3>
+          <p className="mt-2 text-sm font-semibold text-ink/80">
+            Answer <strong>5 real Swachh Survekshan scenarios</strong> against a{' '}
+            <strong>25-second timer</strong> to train citizens &amp; boost{' '}
+            <strong>{city.name}</strong>'s rank!
+          </p>
           <button
             type="button"
-            onClick={() => onResetCity(city.id)}
-            className="cursor-pointer rounded-full border border-cream-warm bg-cream px-4 py-1.5 text-xs font-semibold text-ink/80 transition-colors hover:border-saffron hover:text-ink"
+            onClick={start}
+            className="mt-6 -skew-x-6 cursor-pointer rounded-xl border-[3px] border-ink bg-emerald-500 px-8 py-3 text-base font-black uppercase text-white shadow-[5px_5px_0_#111] hover:scale-105"
           >
-            Reset {city.name}
+            Start Rapid-Fire →
           </button>
         </div>
+      )}
 
-        {lastDecision && (
-          <div className="mt-4 rounded-2xl border border-emerald-india/20 bg-cream/80 p-4">
-            <p className="text-xs font-semibold text-ink/60">
-              Your decision:{' '}
-              <span className="text-ink">{lastDecision.choiceLabel}</span>
-            </p>
-            <p className="mt-2 text-sm leading-relaxed text-ink/85">
-              {lastDecision.outcome}
-            </p>
-
-            {/* Exact stat changes applied */}
-            <div className="mt-3 flex flex-wrap gap-2">
-              {lastDecision.costLakhs > 0 && (
-                <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800">
-                  Budget -₹{lastDecision.costLakhs}L
-                </span>
-              )}
-              {appliedEffects.map((item) => (
-                <span
-                  key={item.key}
-                  className={`rounded-full px-2.5 py-1 text-xs font-bold ${
-                    item.value > 0
-                      ? 'bg-emerald-india/10 text-emerald-india'
-                      : 'bg-red-100 text-red-700'
-                  }`}
+      {phase === 'playing' && current && (
+        <div className="mx-auto w-full max-w-xl">
+          <div className="mb-3 flex items-center justify-between text-xs font-black">
+            <span className="rounded-lg border-2 border-ink bg-white px-3 py-1 text-ink">
+              Q{index + 1}/{CIVIC_SCENARIOS.length} · Score {score}
+            </span>
+            <span className="rounded-lg border-2 border-ink bg-saffron px-3 py-1 text-ink">
+              ⏱ {timeLeft}s
+            </span>
+          </div>
+          <div className="rounded-2xl border-[3px] border-ink bg-white p-5 shadow-[4px_4px_0_#1F2A24]">
+            <h4 className="text-lg font-black text-ink">{current.q}</h4>
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {current.options.map((opt) => (
+                <button
+                  key={opt.label}
+                  type="button"
+                  onClick={() => answer(opt.ok)}
+                  className="cursor-pointer rounded-xl border-2 border-ink bg-cream p-3.5 text-left text-xs font-black text-ink shadow-[3px_3px_0_#111] transition-transform hover:-translate-y-0.5 hover:bg-saffron"
                 >
-                  {item.label} {item.text}
-                </span>
+                  {opt.label}
+                </button>
               ))}
             </div>
           </div>
-        )}
+        </div>
+      )}
 
-        <p className="mt-3 text-xs text-ink/65">
-          Check the updated stats on the right and the marker color on the map
-          above. Click <span className="font-semibold">Reset {city.name}</span>{' '}
-          to try the other option!
-        </p>
-      </section>
-    )
-  }
-
-  return (
-    <section className="rounded-3xl border border-saffron/40 bg-white/95 p-6 shadow-lg">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="inline-block rounded-full bg-saffron/20 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-saffron-deep">
-          Ward Panchayat Dilemma · {activeDilemma.category}
-        </span>
-        <span className="text-xs font-semibold text-ink/60">
-          Available Budget:{' '}
-          <span className="font-extrabold text-emerald-india">
-            ₹{city.stats.budgetLakhs}L
+      {phase === 'done' && (
+        <div className="mx-auto max-w-md text-center">
+          <span className="inline-block -skew-x-6 rounded-lg border-2 border-ink bg-saffron px-4 py-1 text-xs font-black uppercase text-ink">
+            Ward Challenge Complete!
           </span>
-        </span>
-      </div>
-
-      <h3 className="mt-3 text-xl font-extrabold text-emerald-india">
-        {activeDilemma.title}
-      </h3>
-      <p className="mt-1.5 text-sm leading-relaxed text-ink/80">
-        {activeDilemma.description}
-      </p>
-
-      {/* Playable choice cards */}
-      <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-2">
-        {activeDilemma.choices.map((choice) => {
-          const affordable = canAffordChoice(city.stats, choice)
-          const previewEffects = formatEffectList(choice.effects)
-
-          return (
-            <button
-              key={choice.id}
-              type="button"
-              disabled={!affordable}
-              onClick={() => onChoose(city.id, activeDilemma, choice)}
-              className={`group flex flex-col justify-between rounded-2xl border p-4 text-left transition-all ${
-                affordable
-                  ? 'cursor-pointer border-cream-warm bg-cream/70 hover:border-emerald-india hover:bg-emerald-india/5 hover:shadow-md'
-                  : 'cursor-not-allowed border-cream-warm bg-gray-50 opacity-60'
-              }`}
-            >
-              <div>
-                <div className="mb-2 flex items-center justify-between gap-2">
-                  <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-ink border border-cream-warm">
-                    Cost: ₹{choice.costLakhs}L
-                  </span>
-                  {affordable ? (
-                    <span className="text-xs font-bold text-emerald-india group-hover:underline">
-                      Choose →
-                    </span>
-                  ) : (
-                    <span className="text-xs font-bold text-red-600">
-                      Low budget
-                    </span>
-                  )}
-                </div>
-                <p className="text-sm font-bold leading-snug text-ink">
-                  {choice.label}
-                </p>
-              </div>
-
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {previewEffects.map((item) => (
-                  <span
-                    key={item.key}
-                    className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                      item.value > 0
-                        ? 'bg-emerald-india/10 text-emerald-india'
-                        : 'bg-red-100 text-red-700'
-                    }`}
-                  >
-                    {item.label} {item.text}
-                  </span>
-                ))}
-              </div>
-            </button>
-          )
-        })}
-      </div>
-    </section>
+          <h3 className="mt-3 text-3xl font-black text-emerald-india">
+            {correct}/{CIVIC_SCENARIOS.length} Right · {score} pts!
+          </h3>
+          <p className="mt-2 text-sm font-semibold text-ink/80">
+            Civic Sense, Cleanliness &amp; 50-Level XP updated live!
+          </p>
+          <button
+            type="button"
+            onClick={start}
+            className="mt-5 -skew-x-6 cursor-pointer rounded-xl border-[3px] border-ink bg-emerald-500 px-7 py-2.5 text-sm font-black uppercase text-white shadow-[4px_4px_0_#111]"
+          >
+            Play Again ↻
+          </button>
+        </div>
+      )}
+    </div>
   )
 }
 
