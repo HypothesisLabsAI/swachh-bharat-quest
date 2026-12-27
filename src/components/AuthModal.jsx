@@ -38,6 +38,7 @@ function AuthModal({ cities, defaultCityId, onClose, onAuthSuccess }) {
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
@@ -159,7 +160,7 @@ function AuthModal({ cities, defaultCityId, onClose, onAuthSuccess }) {
       aria-modal="true"
       aria-label="Citizen Login and Registration"
     >
-      <div className="my-auto w-full max-w-md rounded-3xl border-[3px] border-ink bg-white p-6 shadow-[8px_8px_0_#1F2A24]">
+      <div className="my-auto max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl border-[3px] border-ink bg-white p-5 sm:p-6 shadow-[8px_8px_0_#1F2A24]">
         <div className="flex items-start justify-between gap-2">
           <div>
             <span className="inline-block rounded-lg border-2 border-ink bg-saffron px-2.5 py-0.5 text-[10px] font-black uppercase text-ink">
@@ -367,11 +368,20 @@ function AuthModal({ cities, defaultCityId, onClose, onAuthSuccess }) {
 
           {mode === 'register' && (
             <div>
-              <label className="mb-1 block text-[11px] font-black uppercase text-ink/70">
-                Confirm Password
-              </label>
+              <div className="mb-1 flex items-center justify-between">
+                <label className="text-[11px] font-black uppercase text-ink/70">
+                  Confirm Password
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setShowConfirmPassword((s) => !s)}
+                  className="cursor-pointer text-[10px] font-bold text-emerald-india hover:underline"
+                >
+                  {showConfirmPassword ? 'Hide' : 'Show'}
+                </button>
+              </div>
               <input
-                type={showPassword ? 'text' : 'password'}
+                type={showConfirmPassword ? 'text' : 'password'}
                 required
                 autoComplete="new-password"
                 value={confirmPassword}

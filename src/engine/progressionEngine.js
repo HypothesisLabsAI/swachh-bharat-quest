@@ -3,11 +3,11 @@
 
 export const MAX_CITY_LEVEL = 50
 
-// 5 Tiers across 50 levels (10 levels per tier).
+// 5 Rank Tiers across 50 levels (10 levels per tier).
 export const LEVEL_TIERS = [
-  { min: 1, max: 10, label: 'Crisis Zone', color: '#DC2626', bgClass: 'bg-red-100', textClass: 'text-red-700', barClass: 'bg-red-600' },
-  { min: 11, max: 20, label: 'Awakening Wards', color: '#EA580C', bgClass: 'bg-orange-100', textClass: 'text-orange-700', barClass: 'bg-orange-600' },
-  { min: 21, max: 30, label: 'Rising Metropolis', color: '#E07A16', bgClass: 'bg-saffron/20', textClass: 'text-saffron-deep', barClass: 'bg-saffron-deep' },
+  { min: 1, max: 10, label: 'Starter Ward', color: '#DC2626', bgClass: 'bg-red-100', textClass: 'text-red-700', barClass: 'bg-red-600' },
+  { min: 11, max: 20, label: 'Awakening Ward', color: '#EA580C', bgClass: 'bg-orange-100', textClass: 'text-orange-700', barClass: 'bg-orange-600' },
+  { min: 21, max: 30, label: 'Rising Hub', color: '#E07A16', bgClass: 'bg-saffron/20', textClass: 'text-saffron-deep', barClass: 'bg-saffron-deep' },
   { min: 31, max: 40, label: 'Green Champion', color: '#0F8A4D', bgClass: 'bg-emerald-soft/15', textClass: 'text-emerald-soft', barClass: 'bg-emerald-soft' },
   { min: 41, max: 50, label: 'Swachh Legend', color: '#046A38', bgClass: 'bg-emerald-india/10', textClass: 'text-emerald-india', barClass: 'bg-emerald-india' },
 ]

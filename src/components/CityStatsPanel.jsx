@@ -80,7 +80,7 @@ function CityStatsPanel({ cities, selectedCity, onSelectCity }) {
                 }`}
               >
                 <span
-                  className="h-2 w-2 rounded-full"
+                  className={`h-2 w-2 rounded-full ${isActive ? 'ring-1 ring-white/85' : ''}`}
                   style={{ backgroundColor: cityTier.color }}
                 />
                 {city.name}
@@ -105,7 +105,7 @@ function CityStatsPanel({ cities, selectedCity, onSelectCity }) {
               </div>
               <div className="shrink-0 text-right">
                 <span
-                  className={`inline-block rounded-full border border-ink/20 px-2.5 py-0.5 text-[11px] font-black ${tier.bgClass} ${tier.textClass}`}
+                  className={`inline-block rounded-full border border-ink/20 px-2.5 py-0.5 text-[11px] font-black ${prog.tier.bgClass} ${prog.tier.textClass}`}
                 >
                   L{prog.level}/{MAX_CITY_LEVEL}
                 </span>
@@ -123,6 +123,9 @@ function CityStatsPanel({ cities, selectedCity, onSelectCity }) {
                   <DeltaBadge delta={lastDeltas.cleanlinessScore} />
                 </span>
               </div>
+              <p className="mb-1 text-[10px] font-bold text-ink/60">
+                {prog.tier.label}
+              </p>
               <div className="h-2.5 w-full overflow-hidden rounded-full border border-ink/25 bg-white">
                 <div
                   className={`h-full transition-all duration-500 ${prog.tier.barClass}`}

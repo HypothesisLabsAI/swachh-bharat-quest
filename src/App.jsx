@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
-import { CITIES, getCleanlinessTier } from './data/cities'
+import { CITIES } from './data/cities'
 import {
   applyCivicRapidFireResult,
   applyKachraGaadiResult,
@@ -16,6 +16,7 @@ import {
   MAX_CITY_LEVEL,
   addCityXp,
   applyZoneCleanup,
+  getLevelProgressFromXp,
   spawnDirtHurdle,
 } from './engine/progressionEngine'
 import { getStoredSession, logoutUser } from './services/authService'
@@ -76,16 +77,16 @@ function GameLoader({ label = 'Loading game...' }) {
 }
 
 function buildMissionEvent(updatedCity, type, points) {
-  const tier = getCleanlinessTier(updatedCity.stats.cleanlinessScore)
+  const prog = getLevelProgressFromXp(updatedCity.totalXp || 0)
   return {
     cityId: updatedCity.id,
     cityName: updatedCity.name,
     cityState: updatedCity.state,
     type,
-    points: Math.max(10, Math.round(points || 0)),
+    points: Math.max(0, Math.round(points || 0)),
     cleanlinessScore: updatedCity.stats.cleanlinessScore,
-    level: updatedCity.level || tier.level,
-    levelLabel: tier.label,
+    level: updatedCity.level || prog.level,
+    levelLabel: prog.tier.label,
     timestamp: Date.now(),
   }
 }
@@ -110,7 +111,7 @@ function App() {
 
   const [sessionUser, setSessionUser] = useState(() => getStoredSession())
   const [showAuthModal, setShowAuthModal] = useState(false)
-  const [showInstructions, setShowInstructions] = useState(true)
+  const [showInstructions, setShowInstructions] = useState(false)
 
   const [cityStates, setCityStates] = useState(() =>
     createInitialCityStates([...CITIES, ...initialCustomRef.current]),
@@ -347,83 +348,108 @@ function App() {
     }
     const cur = cityStates[cityId]
     if (!cur) return
+
     const updated = updater(cur)
+
+    // Fairness guard: zero-score / failed runs earn ZERO XP, ZERO stars, ZERO cleanliness & do not queue!
+    if (xp <= 0 || points <= 0) {
+      setStreak(0)
+      playFail()
+      triggerShake()
+      setCityStates((prev) => ({ ...prev, [cityId]: updated }))
+      spawnPopup('No score yet — try again! 0 XP', 'bad', '34%')
+      return
+    }
+
     const finalCity = applyProgression(updated, zoneId, xp, quipKind, isPerfect)
     setCityStates((prev) => ({ ...prev, [cityId]: finalCity }))
     queueMission(finalCity, missionType, points)
   }
 
-  const handleKaleshComplete = (cityId, result) =>
-    finishGame(
+  const handleKaleshComplete = (cityId, result) => {
+    const earned =
+      result.wonRace || result.score > 0 || result.bagsCollected > 0 || result.challansLanded > 0
+    return finishGame(
       cityId,
       'bazaar',
       'swachh-kalesh',
       'kachra',
-      (result.wonRace ? 180 : 90) + result.bagsCollected * 15 + result.challansLanded * 35,
-      Math.max(50, result.score),
+      earned ? (result.wonRace ? 180 : 90) + result.bagsCollected * 15 + result.challansLanded * 35 : 0,
+      earned ? Math.max(25, result.score) : 0,
       result.wonRace,
       (cur) => applyKaleshRaceResult(cur, result),
     )
+  }
 
-  const handleTrafficComplete = (cityId, result) =>
-    finishGame(
+  const handleTrafficComplete = (cityId, result) => {
+    const earned = result.score > 0 || result.challans > 0 || (result.reachedGoal && result.violations === 0)
+    return finishGame(
       cityId,
       'traffic',
       'traffic-patrol',
       'traffic',
-      80 + result.challans * 30 + (result.reachedGoal ? 60 : 0),
-      Math.max(40, result.score),
+      earned ? 80 + result.challans * 30 + (result.reachedGoal ? 60 : 0) : 0,
+      earned ? Math.max(25, result.score) : 0,
       result.violations === 0 && result.reachedGoal,
       (cur) => applyTrafficPatrolResult(cur, result),
     )
+  }
 
-  const handleDefenseComplete = (cityId, result) =>
-    finishGame(
+  const handleDefenseComplete = (cityId, result) => {
+    const earned = result.won || result.blasted > 0 || result.score > 0
+    return finishGame(
       cityId,
       'landmark',
       'landmark',
       'landmark',
-      (result.won ? 160 : 75) + result.blasted * 12,
-      Math.max(40, result.score),
+      earned ? (result.won ? 160 : 40) + result.blasted * 12 : 0,
+      earned ? Math.max(25, result.score) : 0,
       result.won,
       (cur) => applyLandmarkDefenseResult(cur, result),
     )
+  }
 
-  const handleKachraComplete = (cityId, result) =>
-    finishGame(
+  const handleKachraComplete = (cityId, result) => {
+    const earned = result.correctCount > 0
+    return finishGame(
       cityId,
       'colony',
       'kachra-gaadi',
       'kachra',
-      70 + result.correctCount * 30,
-      result.correctCount * 60,
+      earned ? 70 + result.correctCount * 30 : 0,
+      earned ? result.correctCount * 60 : 0,
       result.correctCount === result.totalItems,
       (cur) => applyKachraGaadiResult(cur, result),
     )
+  }
 
-  const handleNalaComplete = (cityId, result) =>
-    finishGame(
+  const handleNalaComplete = (cityId, result) => {
+    const earned = result.clearedCount > 0
+    return finishGame(
       cityId,
       'nala',
       'nala-blitz',
       'nala',
-      75 + result.clearedCount * 40,
-      result.clearedCount * 75 + result.blasts * 5,
+      earned ? 75 + result.clearedCount * 40 : 0,
+      earned ? result.clearedCount * 75 + result.blasts * 5 : 0,
       result.clearedCount === result.totalDrains,
       (cur) => applyNalaBlitzResult(cur, result),
     )
+  }
 
-  const handleCivicComplete = (cityId, result) =>
-    finishGame(
+  const handleCivicComplete = (cityId, result) => {
+    const earned = result.correctCount > 0
+    return finishGame(
       cityId,
       'ward',
       'civic-quiz',
       'dilemma',
-      60 + result.correctCount * 30,
-      Math.max(40, result.score || result.correctCount * 100),
+      earned ? 60 + result.correctCount * 30 : 0,
+      earned ? Math.max(40, result.score || result.correctCount * 100) : 0,
       result.correctCount === result.total,
       (cur) => applyCivicRapidFireResult(cur, result),
     )
+  }
 
   function handleQuestMiss(message) {
     setStreak(0)
@@ -543,12 +569,12 @@ function App() {
         onLogout={handleLogout}
       />
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 sm:px-6 pt-4 pb-8 flex flex-col gap-5">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-3 sm:px-6 pt-3 sm:pt-4 pb-8 flex flex-col gap-5">
         {/* ONE UNIFIED MULTI-GAME ARCADE WINDOW (city search now lives inside Register!) */}
         {selectedCity && (
           <section className="overflow-hidden rounded-3xl border-[3px] border-ink bg-white shadow-[6px_6px_0_#1F2A24]">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b-[3px] border-ink bg-ink px-3 py-2.5">
-              <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex items-center justify-between gap-2 border-b-[3px] border-ink bg-ink px-3 py-2">
+              <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0">
                 {ARCADE_MODES.map((mode) => {
                   const isActive = activeGame === mode.id
                   const isLocked = isVisitingOtherCity && mode.id !== 'hub'
@@ -557,7 +583,7 @@ function App() {
                       key={mode.id}
                       type="button"
                       onClick={() => handleSelectGameTab(mode.id)}
-                      className={`rounded-xl border-2 px-3 py-1.5 text-[11px] font-black transition-all ${
+                      className={`shrink-0 whitespace-nowrap rounded-xl border-2 px-3 py-1.5 text-[11px] font-black transition-all ${
                         isLocked
                           ? 'cursor-not-allowed border-white/10 bg-white/5 text-cream/40'
                           : isActive
@@ -576,9 +602,9 @@ function App() {
               <button
                 type="button"
                 onClick={() => setShowInstructions((v) => !v)}
-                className="shrink-0 cursor-pointer rounded-xl border-2 border-amber-300 bg-amber-300/20 px-2.5 py-1.5 text-[11px] font-black text-amber-200 hover:bg-amber-300/30"
+                className="shrink-0 whitespace-nowrap cursor-pointer rounded-xl border-2 border-amber-300 bg-amber-300/20 px-2.5 py-1.5 text-[11px] font-black text-amber-200 hover:bg-amber-300/30"
               >
-                {showInstructions ? 'Hide Help' : '❓ How to Play'}
+                {showInstructions ? 'Hide Help' : '❓ Help'}
               </button>
             </div>
 
@@ -696,6 +722,7 @@ function App() {
         <LeaderboardPanel
           entries={leaderboardEntries}
           users={userLeaderboard}
+          liveCities={liveCities}
           selectedCityId={selectedCity?.id}
           onSelectCity={handleSelectCity}
           sessionUser={sessionUser}

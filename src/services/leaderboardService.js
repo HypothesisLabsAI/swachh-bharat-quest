@@ -1,6 +1,6 @@
 import { doc, onSnapshot, serverTimestamp, writeBatch } from 'firebase/firestore'
 import { db, isFirebaseConfigured } from './firebase'
-import { getCleanlinessTier } from '../data/cities'
+import { getLevelProgressFromXp, getStarterXpForScore } from '../engine/progressionEngine'
 
 const CITY_BOARD_PATH = ['leaderboards', 'national']
 const USER_BOARD_PATH = ['leaderboards', 'users']
@@ -10,14 +10,15 @@ const LOCAL_USER_KEY = 'swachh-bharat-quest-user-leaderboard-v1'
 export function buildDefaultLeaderboard(cities) {
   const entries = {}
   for (const city of cities) {
-    const tier = getCleanlinessTier(city.stats.cleanlinessScore)
+    const score = city.stats.cleanlinessScore
+    const prog = getLevelProgressFromXp(city.totalXp ?? getStarterXpForScore(score))
     entries[city.id] = {
       id: city.id,
       name: city.name,
       state: city.state,
-      cleanlinessScore: city.stats.cleanlinessScore,
-      level: city.level || tier.level,
-      levelLabel: tier.label,
+      cleanlinessScore: score,
+      level: city.level || prog.level,
+      levelLabel: prog.tier.label,
       missionsCompleted: 0,
       citizenPoints: 0,
       updatedAt: new Date().toISOString(),
@@ -142,6 +143,7 @@ export async function flushMissionBatch({
   const nextUsers = { ...currentUsers }
   const updatedCityUpdates = {}
   const updatedUserUpdates = {}
+  const acceptedEvents = []
 
   for (const event of pendingEvents) {
     // Hard anti-cheat rule: a signed-in user can ONLY update their own registered Home City!
@@ -149,7 +151,13 @@ export async function flushMissionBatch({
       continue
     }
 
-    const pts = Math.max(10, Math.round(event.points || 0))
+    const pts = Math.max(0, Math.round(event.points || 0))
+    if (pts <= 0) {
+      continue
+    }
+
+    acceptedEvents.push(event)
+
     const prevCity = nextEntries[event.cityId] || {
       id: event.cityId,
       name: event.cityName,
@@ -201,21 +209,30 @@ export async function flushMissionBatch({
     }
   }
 
+  if (acceptedEvents.length === 0) {
+    return {
+      entries: currentEntries,
+      users: currentUsers,
+      syncedCount: 0,
+      mode: isFirebaseConfigured ? 'firebase' : 'local',
+    }
+  }
+
   if (!isFirebaseConfigured || !db || !uid || uid.startsWith('local')) {
     writeLocal(LOCAL_CITY_KEY, nextEntries)
     writeLocal(LOCAL_USER_KEY, nextUsers)
     return {
       entries: nextEntries,
       users: nextUsers,
-      syncedCount: pendingEvents.length,
+      syncedCount: acceptedEvents.length,
       mode: 'local',
     }
   }
 
   const batch = writeBatch(db)
   batch.set(doc(db, 'players', uid, 'batches', `${Date.now()}`), {
-    events: pendingEvents,
-    eventCount: pendingEvents.length,
+    events: acceptedEvents,
+    eventCount: acceptedEvents.length,
     createdAt: serverTimestamp(),
   })
 
@@ -238,7 +255,7 @@ export async function flushMissionBatch({
   return {
     entries: nextEntries,
     users: nextUsers,
-    syncedCount: pendingEvents.length,
+    syncedCount: acceptedEvents.length,
     mode: 'firebase',
   }
 }

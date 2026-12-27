@@ -26,13 +26,13 @@ Act as a patient, step-by-step coding mentor. The developer is a beginner buildi
 
 ## Current Status & Resume Point
 - **Last Updated:** 2026-12-27
-- **Active Branch:** `main` (all milestones, **6-Game Hinglish Arcade**, **3D City Hub**, **50 Levels**, **Auto Hurdles**, **In-Game Instructions**, **Register City Search**, **One-City Membership Lock**, **Tight `@user_id` Auth**, and **Dual Leaderboards** merged and pushed to `origin/main`).
-- **Git State:** Clean on `main`.
+- **Active Branch:** `main` (audit fix sprint from `fix/audit-security-and-mobile` merged and pushed to `origin/main`).
+- **Git State:** Clean on `main`; Vercel auto-deploys from `origin/main`.
 - **Verified:**
-  - `npm run build` passed cleanly (`110 modules`, `799ms`, main chunk `283.87 kB`).
-  - All 18 popular Indian cities verified positive (`0–100`) after fixing signed right-shift (`>>` → `>>>`) in `buildCustomCity()`.
-  - Live browser test on `http://localhost:5173/` verified zero console/overlay errors, **no search bar on main dashboard**, registering `@riya_bpl` with searched city **Bhopal** auto-creating its `Mera Shehar 3D` hub, 6 unlocked games, map pin, and leaderboard row, **strict one-city lock** when visiting **Jaipur** (`👀 Visiting Jaipur (View Only)` banner + all 6 game tabs `🔒` + `Back to Bhopal →`), and `Swachh Tamasha` (`400 pts`) syncing **Bhopal** (`#2`) and **`@riya_bpl`** (`🥇 #1`).
-- **Live URL:** `https://swachh-bharat-quest.vercel.app/` (deployed free on Vercel from `main`; HTTP `200`, zero console/network errors).
+  - `npm run build` passed cleanly (`110 modules`, main chunk `289.29 kB` / `90.90 kB` gzip).
+  - Node zero-score guard script passed for all 6 games (`defense0`, `kachra0`, `nala0`, `civic0`, `race0`, `traffic0` → `65%`, `0 stars`; `defenseWin` → `73%`, `1 star`).
+  - Live browser verification on `http://localhost:5173/` across **Desktop (`1280×800`)** and **Mobile (`390×844`)** passed **13/13 checks** with zero console/overlay errors: `Help` collapsed by default, consistent `L1–L50` levels (`Starter Ward` tier label), prominent `Browser-Only Local Preview` notice, all 8 cities framed in `IndiaMap` with legend below, scrollable `AuthModal` with independent `Confirm Password` Show/Hide toggle, zero-score `Chappal & Challan` awards `0 XP`/`0 stars`, `Batti Tod Mat` drive bar below canvas, `Galli Race 3D` minimap anchored above mobile touch bar (`25.6px` clearance) and hidden on intro screen, single-row scrollable mobile tabs, and mobile card layout for `Rankings & Leaderboards`.
+- **Live URL:** `https://swachh-bharat-quest.vercel.app/` (auto-deploys from `main`).
 - **Next Steps:**
-  1. Optional: configure real `.env.local` Firebase keys (and mirror them in Vercel **Settings → Environment Variables**) for live multi-user cloud auth & leaderboards, and deploy `firestore.rules`.
+  1. Optional: configure real `.env.local` Firebase keys (and mirror them in Vercel **Settings → Environment Variables**) for live multi-user cloud auth & leaderboards, and paste the tightened `firestore.rules` into Firebase Console.
   2. Future community PR ideas: custom Indian meme soundboard mixer, more starter cities (`src/data/cities/*.json`), more scenarios in `Swachh Tamasha`, and Vitest unit tests.

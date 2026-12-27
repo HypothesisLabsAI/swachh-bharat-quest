@@ -19,7 +19,7 @@ function GameHudBar({
     <header className="sticky top-0 z-[500] border-b-[3px] border-ink bg-emerald-india text-white shadow-md">
       <div className="h-1.5 w-full bg-gradient-to-r from-saffron via-cream to-emerald-soft" />
 
-      <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-2.5 px-4 py-2 sm:px-6">
+      <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-2.5 px-3 py-2 sm:px-6">
         <div className="flex items-center gap-2.5">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl border-2 border-ink bg-saffron text-lg shadow-[2px_2px_0_#111]">
             🇮🇳

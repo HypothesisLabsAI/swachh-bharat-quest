@@ -2,27 +2,39 @@ rules_version = '2';
 
 // Security Rules for Swachh Bharat Quest (Firebase Spark Plan).
 // Paste in: Firebase Console -> Firestore Database -> Rules
+// Production note: For true server-side anti-cheat on scores, move leaderboard
+// writes behind a Firebase Cloud Function / trusted backend (Spark Plan uses
+// client-auth + schema validation below).
 service cloud.firestore {
   match /databases/{database}/documents {
     // Public read of single-document national city & user leaderboards.
-    // Writes require an authenticated user (zero anonymous tampering on user scores!).
+    // Writes require an authenticated user and valid top-level schema.
     match /leaderboards/national {
       allow read: if true;
-      allow write: if request.auth != null;
+      allow write: if request.auth != null
+        && request.resource.data.keys().hasOnly(['cities', 'updatedAt'])
+        && request.resource.data.cities is map
+        && request.resource.data.updatedAt is timestamp;
     }
 
     match /leaderboards/users {
       allow read: if true;
-      allow write: if request.auth != null;
+      allow write: if request.auth != null
+        && request.resource.data.keys().hasOnly(['users', 'updatedAt'])
+        && request.resource.data.users is map
+        && request.resource.data.updatedAt is timestamp;
     }
 
-    // Reserve unique lowercase user_id slugs once; prevent hijacking.
+    // Reserve unique lowercase user_id slugs once; prevent hijacking AND bulk scraping.
     match /usernames/{userId} {
-      allow read: if true;
+      allow get: if true;
+      allow list: if false;
       allow create: if request.auth != null
         && userId.matches('^[a-z0-9_]{3,20}$')
         && !exists(/databases/$(database)/documents/usernames/$(userId))
-        && request.resource.data.uid == request.auth.uid;
+        && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.createdAt is timestamp;
       allow update, delete: if false;
     }
 
@@ -30,9 +42,15 @@ service cloud.firestore {
     // A user belongs to ONE city permanently — cityId cannot be changed after registration!
     match /users/{uid} {
       allow read: if request.auth != null && request.auth.uid == uid;
-      allow create: if request.auth != null && request.auth.uid == uid;
+      allow create: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.cityId is string
+        && request.resource.data.cityId.size() >= 2
+        && request.resource.data.cityId.size() <= 40;
       allow update: if request.auth != null
         && request.auth.uid == uid
+        && request.resource.data.uid == resource.data.uid
         && request.resource.data.cityId == resource.data.cityId;
       allow delete: if false;
     }

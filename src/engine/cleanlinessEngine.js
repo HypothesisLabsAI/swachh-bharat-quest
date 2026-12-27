@@ -63,6 +63,19 @@ export function applyKaleshRaceResult(
   city,
   { wonRace = false, score = 0, bagsCollected = 0, challansLanded = 0, timeSeconds = 0 },
 ) {
+  const earned = wonRace || score > 0 || bagsCollected > 0 || challansLanded > 0
+  if (!earned) {
+    return {
+      ...city,
+      lastDecision: {
+        type: 'swachh-kalesh',
+        dilemmaTitle: 'Galli Race 3D',
+        outcome: 'No points scored yet — dodge traffic, grab bags, and try again!',
+        deltas: {},
+      },
+    }
+  }
+
   const { nextStats, lastDecision } = applyEffects(
     city,
     {
@@ -93,6 +106,19 @@ export function applyTrafficPatrolResult(
   city,
   { score = 0, challans = 0, violations = 0, reachedGoal = false },
 ) {
+  const earned = score > 0 || challans > 0 || (reachedGoal && violations === 0)
+  if (!earned) {
+    return {
+      ...city,
+      lastDecision: {
+        type: 'traffic-patrol',
+        dilemmaTitle: 'Batti Tod Mat',
+        outcome: 'No score yet — stop on RED and fine wrong-side scooters to earn XP!',
+        deltas: {},
+      },
+    }
+  }
+
   const cleanGain = Math.max(1, (reachedGoal ? 5 : 2) + Math.min(4, challans) - violations)
   const { nextStats, lastDecision } = applyEffects(
     city,
@@ -120,11 +146,24 @@ export function applyLandmarkDefenseResult(
   city,
   { won = false, score = 0, blasted = 0 },
 ) {
+  const earned = won || blasted > 0 || score > 0
+  if (!earned) {
+    return {
+      ...city,
+      lastDecision: {
+        type: 'landmark',
+        dilemmaTitle: 'Chappal & Challan',
+        outcome: 'Zero litter-bugs blasted — landmark trashed! Tap incoming bugs to earn XP.',
+        deltas: {},
+      },
+    }
+  }
+
   const { nextStats, lastDecision } = applyEffects(
     city,
     {
-      cleanlinessScore: won ? 8 : 3,
-      waterConservationScore: won ? 5 : 2,
+      cleanlinessScore: won ? 8 : Math.min(5, Math.max(1, Math.floor(blasted / 2))),
+      waterConservationScore: won ? 5 : 1,
       publicParticipation: won ? 6 : 2,
     },
     {
@@ -150,6 +189,18 @@ export function applyKachraGaadiResult(
   city,
   { correctCount = 0, totalItems = 6 },
 ) {
+  if (correctCount <= 0) {
+    return {
+      ...city,
+      lastDecision: {
+        type: 'kachra-gaadi',
+        dilemmaTitle: 'Gaadiwala Aaya!',
+        outcome: '0 bags sorted right — try again to earn Wet/Dry/Hazardous XP!',
+        deltas: {},
+      },
+    }
+  }
+
   const { nextStats, lastDecision } = applyEffects(
     city,
     {
@@ -177,6 +228,18 @@ export function applyNalaBlitzResult(
   city,
   { clearedCount = 0, totalDrains = 4, blasts = 0 },
 ) {
+  if (clearedCount <= 0) {
+    return {
+      ...city,
+      lastDecision: {
+        type: 'nala-blitz',
+        dilemmaTitle: 'Nala Safai Rush',
+        outcome: '0 drains cleared below 40% — tap faster before the cloudburst hits!',
+        deltas: {},
+      },
+    }
+  }
+
   const { nextStats, lastDecision } = applyEffects(
     city,
     {
@@ -204,6 +267,18 @@ export function applyCivicRapidFireResult(
   city,
   { correctCount = 0, total = 5 },
 ) {
+  if (correctCount <= 0) {
+    return {
+      ...city,
+      lastDecision: {
+        type: 'civic-quiz',
+        dilemmaTitle: 'Swachh Tamasha',
+        outcome: '0 right answers — give it another shot to boost Civic Sense!',
+        deltas: {},
+      },
+    }
+  }
+
   const { nextStats, lastDecision } = applyEffects(
     city,
     {

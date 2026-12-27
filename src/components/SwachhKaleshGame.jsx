@@ -1133,10 +1133,11 @@ function SwachhKaleshGame({ city, onComplete }) {
   return (
     <section
       ref={containerRef}
-      className="relative overflow-hidden bg-slate-950"
+      className="overflow-hidden bg-slate-950"
     >
-      {/* 3D WebGL Viewport */}
-      <div ref={mountRef} className="h-[430px] w-full sm:h-[490px]" />
+      {/* 3D WebGL Viewport + Canvas Overlays Wrapper (keeps minimap anchored inside canvas!) */}
+      <div className="relative">
+      <div ref={mountRef} className="h-[400px] w-full sm:h-[490px]" />
 
       {/* Chai Turbo Speed-Lines Overlay */}
       {phase === 'racing' && hud.chaiTime > 0 && (
@@ -1155,57 +1156,58 @@ function SwachhKaleshGame({ city, onComplete }) {
         </div>
       )}
 
-      {/* Top-Left Controls & City Pill */}
-      <div className="absolute top-3 left-3 z-30 flex flex-wrap items-center gap-2">
-        <span className="rounded-lg border-2 border-ink bg-saffron px-2.5 py-1 text-[11px] font-black uppercase text-ink shadow-[2px_2px_0_#111]">
-          {city.name} · {theme.roadLabel}
-        </span>
-        <button
-          type="button"
-          onClick={() => {
-            playClick()
-            setNightMode((n) => !n)
-          }}
-          className="cursor-pointer rounded-lg border-2 border-ink bg-white px-2.5 py-1 text-[11px] font-black text-ink shadow-[2px_2px_0_#111] hover:bg-cream"
-        >
-          {nightMode ? '🌙 Night' : '☀️ Day'}
-        </button>
-        <button
-          type="button"
-          onClick={toggleFullscreen}
-          className="cursor-pointer rounded-lg border-2 border-ink bg-white px-2.5 py-1 text-[11px] font-black text-ink shadow-[2px_2px_0_#111] hover:bg-cream"
-        >
-          ⛶ Full
-        </button>
-      </div>
-
-      {/* Top-Right Dispatch HUD Card (Live Race) */}
-      {(phase === 'racing' || phase === 'countdown') && (
-        <div className="pointer-events-none absolute top-3 right-3 z-20 min-w-[152px] rounded-xl border-2 border-saffron bg-slate-950/85 p-2.5 text-[11px] font-bold text-white backdrop-blur-sm">
-          <div className="flex justify-between">
-            <span className="text-saffron">FINISH</span>
-            <span className="font-mono">{hud.distanceLeft} m</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-emerald-300">SPEED</span>
-            <span className="font-mono">{hud.speedKmh} km/h</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-red-400">RIVAL</span>
-            <span className="font-mono">
-              {hud.rivalGap > 0 ? `+${hud.rivalGap}m ahead` : `${hud.rivalGap}m`}
-            </span>
-          </div>
-          <div className="my-1 border-t border-white/15" />
-          <div className="flex justify-between">
-            <span>🗑️ {hud.bags} · 🩴 {hud.ammo}</span>
-            <span className="text-amber-300">x{hud.combo}</span>
-          </div>
-          <div className="text-right text-xs font-black text-saffron">
-            {hud.score} pts
-          </div>
+      {/* Top responsive HUD bar — prevents Night/Full from overlapping FINISH card on mobile */}
+      <div className="pointer-events-none absolute inset-x-2.5 top-2.5 z-30 flex flex-wrap items-start justify-between gap-2 sm:inset-x-3 sm:top-3">
+        <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
+          <span className="rounded-lg border-2 border-ink bg-saffron px-2 py-1 text-[10px] font-black uppercase text-ink shadow-[2px_2px_0_#111] sm:px-2.5 sm:text-[11px]">
+            {city.name} · {theme.roadLabel}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              playClick()
+              setNightMode((n) => !n)
+            }}
+            className="cursor-pointer rounded-lg border-2 border-ink bg-white px-2 py-1 text-[10px] font-black text-ink shadow-[2px_2px_0_#111] hover:bg-cream sm:px-2.5 sm:text-[11px]"
+          >
+            {nightMode ? '🌙 Night' : '☀️ Day'}
+          </button>
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            className="cursor-pointer rounded-lg border-2 border-ink bg-white px-2 py-1 text-[10px] font-black text-ink shadow-[2px_2px_0_#111] hover:bg-cream sm:px-2.5 sm:text-[11px]"
+          >
+            ⛶ Full
+          </button>
         </div>
-      )}
+
+        {(phase === 'racing' || phase === 'countdown') && (
+          <div className="min-w-[138px] rounded-xl border-2 border-saffron bg-slate-950/85 p-2 text-[10px] font-bold text-white backdrop-blur-sm sm:min-w-[152px] sm:p-2.5 sm:text-[11px]">
+            <div className="flex justify-between gap-2">
+              <span className="text-saffron">FINISH</span>
+              <span className="font-mono">{hud.distanceLeft} m</span>
+            </div>
+            <div className="flex justify-between gap-2">
+              <span className="text-emerald-300">SPEED</span>
+              <span className="font-mono">{hud.speedKmh} km/h</span>
+            </div>
+            <div className="flex justify-between gap-2">
+              <span className="text-red-400">RIVAL</span>
+              <span className="font-mono">
+                {hud.rivalGap > 0 ? `+${hud.rivalGap}m` : `${hud.rivalGap}m`}
+              </span>
+            </div>
+            <div className="my-1 border-t border-white/15" />
+            <div className="flex justify-between gap-2">
+              <span>🗑️ {hud.bags} · 🩴 {hud.ammo}</span>
+              <span className="text-amber-300">x{hud.combo}</span>
+            </div>
+            <div className="text-right text-xs font-black text-saffron">
+              {hud.score} pts
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* Inverted Steering Warning */}
       {phase === 'racing' && hud.invertTime > 0 && (
@@ -1214,11 +1216,11 @@ function SwachhKaleshGame({ city, onComplete }) {
         </div>
       )}
 
-      {/* Event Toast Popup */}
+      {/* Event Toast Popup (lowered on mobile so it clears the FINISH HUD card) */}
       {eventToast && phase === 'racing' && (
         <div
           key={eventToast.id}
-          className={`pointer-events-none absolute top-[26%] left-1/2 z-20 -translate-x-1/2 rounded-full border-2 border-ink px-4 py-1 text-xs font-black shadow-[3px_3px_0_#111] ${
+          className={`pointer-events-none absolute top-[38%] left-1/2 z-20 max-w-[90%] -translate-x-1/2 whitespace-nowrap rounded-full border-2 border-ink px-4 py-1 text-center text-xs font-black shadow-[3px_3px_0_#111] sm:top-[26%] ${
             eventToast.tone === 'bad'
               ? 'bg-red-600 text-white'
               : eventToast.tone === 'horn'
@@ -1308,35 +1310,43 @@ function SwachhKaleshGame({ city, onComplete }) {
         </div>
       )}
 
-      {/* Bottom-Left Controls / Touch Buttons */}
-      <div className="absolute bottom-3 left-3 z-20 flex flex-col gap-2">
-        {/* Desktop keycaps */}
-        <div className="hidden sm:flex flex-wrap gap-1.5 text-[10px] font-black">
-          {[
-            ['A/D', 'Steer'],
-            ['W/S', 'Speed'],
-            ['SHIFT', 'Drift'],
-            ['SPACE', 'E-Challan'],
-            ['H', 'Horn'],
-          ].map(([key, label]) => (
-            <span
-              key={key}
-              className="rounded-md border border-white/25 bg-slate-950/75 px-2 py-0.5 text-cream"
-            >
-              <kbd className="font-mono text-saffron">{key}</kbd> {label}
-            </span>
-          ))}
-        </div>
+      {/* Bottom-Left Desktop Keycaps (stay crisp inside viewport) */}
+      <div className="pointer-events-none absolute bottom-3 left-3 z-20 hidden flex-wrap gap-1.5 text-[10px] font-black md:flex">
+        {[
+          ['A/D', 'Steer'],
+          ['W/S', 'Speed'],
+          ['SHIFT', 'Drift'],
+          ['SPACE', 'E-Challan'],
+          ['H', 'Horn'],
+        ].map(([key, label]) => (
+          <span
+            key={key}
+            className="rounded-md border border-white/25 bg-slate-950/75 px-2 py-0.5 text-cream"
+          >
+            <kbd className="font-mono text-saffron">{key}</kbd> {label}
+          </span>
+        ))}
+      </div>
 
-        {/* Always-accessible touch/click buttons while racing */}
-        {phase === 'racing' && (
-          <div className="flex items-center gap-1.5">
+      {/* Bottom-Right Live Circular GPS Minimap (hidden on intro poster so CTA stays crisp!) */}
+      <canvas
+        ref={minimapRef}
+        width={112}
+        height={112}
+        className={`pointer-events-none absolute right-2.5 bottom-2.5 z-20 h-20 w-20 rounded-full shadow-[4px_4px_0_#111] sm:right-3 sm:bottom-3 sm:h-28 sm:w-28 ${phase === 'intro' ? 'hidden' : 'block'}`}
+      />
+      </div>
+
+      {/* Mobile Touch Controls Bar — sits cleanly BELOW canvas wrapper so buttons never touch minimap */}
+      {phase === 'racing' && (
+        <div className="flex items-center justify-between gap-2 border-t-2 border-saffron/40 bg-slate-950 px-3 py-2.5 md:hidden">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onPointerDown={() => triggerTouch('left', true)}
               onPointerUp={() => triggerTouch('left', false)}
               onPointerLeave={() => triggerTouch('left', false)}
-              className="cursor-pointer rounded-xl border-2 border-ink bg-white/90 px-3.5 py-2 text-sm font-black text-ink shadow-[2px_2px_0_#111] active:bg-saffron"
+              className="cursor-pointer rounded-xl border-2 border-ink bg-white px-5 py-2.5 text-base font-black text-ink shadow-[2px_2px_0_#111] active:bg-saffron"
             >
               ◀
             </button>
@@ -1345,35 +1355,29 @@ function SwachhKaleshGame({ city, onComplete }) {
               onPointerDown={() => triggerTouch('right', true)}
               onPointerUp={() => triggerTouch('right', false)}
               onPointerLeave={() => triggerTouch('right', false)}
-              className="cursor-pointer rounded-xl border-2 border-ink bg-white/90 px-3.5 py-2 text-sm font-black text-ink shadow-[2px_2px_0_#111] active:bg-saffron"
+              className="cursor-pointer rounded-xl border-2 border-ink bg-white px-5 py-2.5 text-base font-black text-ink shadow-[2px_2px_0_#111] active:bg-saffron"
             >
               ▶
             </button>
+          </div>
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => triggerAction('fireQueued')}
-              className="cursor-pointer rounded-xl border-2 border-ink bg-sky-400 px-3 py-2 text-xs font-black text-ink shadow-[2px_2px_0_#111] active:scale-95"
+              className="cursor-pointer rounded-xl border-2 border-ink bg-sky-400 px-3.5 py-2.5 text-xs font-black text-ink shadow-[2px_2px_0_#111] active:scale-95"
             >
               🩴 Fire
             </button>
             <button
               type="button"
               onClick={() => triggerAction('hornQueued')}
-              className="cursor-pointer rounded-xl border-2 border-ink bg-saffron px-3 py-2 text-xs font-black text-ink shadow-[2px_2px_0_#111] active:scale-95"
+              className="cursor-pointer rounded-xl border-2 border-ink bg-saffron px-3.5 py-2.5 text-xs font-black text-ink shadow-[2px_2px_0_#111] active:scale-95"
             >
               📯 Horn
             </button>
           </div>
-        )}
-      </div>
-
-      {/* Bottom-Right Live Circular GPS Minimap */}
-      <canvas
-        ref={minimapRef}
-        width={112}
-        height={112}
-        className="pointer-events-none absolute right-3 bottom-3 z-20 rounded-full shadow-[4px_4px_0_#111]"
-      />
+        </div>
+      )}
     </section>
   )
 }

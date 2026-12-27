@@ -232,7 +232,9 @@ function TrafficPatrolGame({ city, onComplete }) {
           }
           setResult(finalResult)
           setPhase('finished')
-          playDholCelebration()
+          if (finalResult.score > 0 || finalResult.challans > 0) {
+            playDholCelebration()
+          }
           cbRef.current?.(city.id, finalResult)
         }
 
@@ -256,9 +258,26 @@ function TrafficPatrolGame({ city, onComplete }) {
       ctx.fillStyle = '#065f46'
       ctx.fillRect(0, 0, W, H)
 
-      // Asphalt road
+      // Sidewalk curbs & decorative trees
+      ctx.fillStyle = '#15803d'
+      for (const ty of [60, 160, 290, 360]) {
+        ctx.beginPath()
+        ctx.arc(45, ty, 20, 0, Math.PI * 2)
+        ctx.arc(W - 45, ty + 20, 18, 0, Math.PI * 2)
+        ctx.fill()
+      }
+
+      // Asphalt road with yellow curbs
+      ctx.fillStyle = '#facc15'
+      ctx.fillRect(84, 0, 6, H)
+      ctx.fillRect(W - 90, 0, 6, H)
       ctx.fillStyle = '#1f2937'
       ctx.fillRect(90, 0, W - 180, H)
+
+      // Subtle tire wear lanes
+      ctx.fillStyle = 'rgba(255,255,255,0.03)'
+      ctx.fillRect(150, 0, 90, H)
+      ctx.fillRect(W - 240, 0, 90, H)
 
       // Lane dashes
       ctx.strokeStyle = '#fef3c7'
@@ -287,37 +306,56 @@ function TrafficPatrolGame({ city, onComplete }) {
         ctx.fillText('🚶', ((s.pedX + 120) % (W - 180)) + 90, 232)
       }
 
-      // Traffic Signal Box
+      // Traffic Signal Box with glowing halo
       ctx.fillStyle = '#111827'
-      ctx.fillRect(W - 76, 30, 56, 148)
+      ctx.fillRect(W - 76, 26, 56, 152)
       ctx.strokeStyle = '#facc15'
       ctx.lineWidth = 3
-      ctx.strokeRect(W - 76, 30, 56, 148)
+      ctx.strokeRect(W - 76, 26, 56, 152)
+      ctx.fillStyle = '#334155'
+      ctx.fillRect(W - 52, 178, 8, 52)
 
       const lights = [
-        { key: 'red', y: 60, on: '#ef4444', off: '#450a0a' },
-        { key: 'yellow', y: 104, on: '#facc15', off: '#422006' },
-        { key: 'green', y: 148, on: '#22c55e', off: '#052e16' },
+        { key: 'red', y: 58, on: '#ef4444', off: '#450a0a', glow: 'rgba(239,68,68,0.45)' },
+        { key: 'yellow', y: 102, on: '#facc15', off: '#422006', glow: 'rgba(250,204,21,0.45)' },
+        { key: 'green', y: 146, on: '#22c55e', off: '#052e16', glow: 'rgba(34,197,94,0.45)' },
       ]
       for (const l of lights) {
+        if (s.light === l.key) {
+          ctx.fillStyle = l.glow
+          ctx.beginPath()
+          ctx.arc(W - 48, l.y, 24, 0, Math.PI * 2)
+          ctx.fill()
+        }
         ctx.fillStyle = s.light === l.key ? l.on : l.off
         ctx.beginPath()
-        ctx.arc(W - 48, l.y, 16, 0, Math.PI * 2)
+        ctx.arc(W - 48, l.y, 15, 0, Math.PI * 2)
         ctx.fill()
       }
 
-      // Player Patrol Van
+      // Player Patrol Van (sharper windshield, wheels & beacon)
+      const vx = W / 2
+      const vy = H - 102
+      ctx.fillStyle = '#111827'
+      ctx.fillRect(vx - 33, vy + 12, 6, 18)
+      ctx.fillRect(vx + 27, vy + 12, 6, 18)
+      ctx.fillRect(vx - 33, vy + 52, 6, 18)
+      ctx.fillRect(vx + 27, vy + 52, 6, 18)
       ctx.fillStyle = '#046a38'
-      ctx.fillRect(W / 2 - 28, H - 102, 56, 78)
+      ctx.fillRect(vx - 28, vy, 56, 80)
+      ctx.fillStyle = '#e0f2fe'
+      ctx.fillRect(vx - 22, vy + 6, 44, 15)
       ctx.fillStyle = '#ff9933'
-      ctx.fillRect(W / 2 - 26, H - 94, 52, 20)
+      ctx.fillRect(vx - 26, vy + 24, 52, 18)
+      ctx.fillStyle = s.moving ? '#22c55e' : '#ef4444'
+      ctx.fillRect(vx - 10, vy + 28, 20, 8)
       ctx.strokeStyle = '#ffffff'
       ctx.lineWidth = 3
-      ctx.strokeRect(W / 2 - 28, H - 102, 56, 78)
+      ctx.strokeRect(vx - 28, vy, 56, 80)
       ctx.font = 'bold 10px system-ui'
       ctx.fillStyle = '#ffffff'
       ctx.textAlign = 'center'
-      ctx.fillText('SWACHH', W / 2, H - 52)
+      ctx.fillText('SWACHH', vx, vy + 60)
 
       // Clickable Violator Targets!
       for (const t of s.targets) {
@@ -383,22 +421,23 @@ function TrafficPatrolGame({ city, onComplete }) {
         </div>
       )}
 
-      {/* Drive Control Button */}
+      {/* Drive Control Bar — sits cleanly BELOW canvas so it never overlaps the patrol van */}
       {phase === 'playing' && (
-        <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-3">
+        <div className="flex flex-wrap items-center justify-center gap-3 border-t-2 border-ink bg-slate-950 px-3 py-2.5">
           <button
             type="button"
             onPointerDown={() => setMoving(true)}
             onPointerUp={() => setMoving(false)}
             onPointerLeave={() => setMoving(false)}
+            onPointerCancel={() => setMoving(false)}
             className={`cursor-pointer rounded-2xl border-[3px] border-ink px-7 py-2.5 text-sm font-black uppercase shadow-[4px_4px_0_#111] active:translate-y-0.5 ${
               hud.light === 'red' ? 'bg-red-600 text-white' : 'bg-emerald-400 text-ink'
             }`}
           >
             {hud.light === 'red' ? '🛑 STOP (RED!)' : 'HOLD TO DRIVE (W / ↑)'}
           </button>
-          <span className="hidden rounded-lg bg-slate-950/80 px-2.5 py-1 text-[10px] font-bold text-cream sm:inline">
-            Click red dots to fine litterers!
+          <span className="rounded-lg bg-white/10 px-2.5 py-1 text-[10px] font-bold text-cream">
+            Tap red targets on the road to issue E-Challans!
           </span>
         </div>
       )}
@@ -431,13 +470,14 @@ function TrafficPatrolGame({ city, onComplete }) {
       {phase === 'finished' && result && (
         <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/75 px-4 text-center backdrop-blur-sm">
           <span className="-skew-x-6 rounded-lg border-2 border-ink bg-saffron px-4 py-1 text-xs font-black uppercase text-ink">
-            Patrol Shift Complete!
+            {result.score > 0 || result.challans > 0 ? 'Patrol Shift Complete!' : 'No Score — Try Again!'}
           </span>
           <h3 className="mt-2 text-3xl font-black text-white">
             Score: <span className="text-amber-300">{result.score}</span>
           </h3>
           <p className="mt-1 text-xs font-bold text-cream">
             Challans Issued: {result.challans} · Red-Light Violations: {result.violations}
+            {result.score === 0 && result.challans === 0 ? ' · 0 XP earned' : ''}
           </p>
           <button
             type="button"

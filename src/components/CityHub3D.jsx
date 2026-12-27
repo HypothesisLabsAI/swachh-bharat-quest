@@ -290,21 +290,20 @@ function CityHub3D({ city, onEnterZone }) {
         <div ref={mountRef} className="h-[340px] w-full cursor-pointer sm:h-[380px]" />
       )}
 
-      {/* Top overlay status */}
-      <div className="pointer-events-none absolute top-3 left-3 flex flex-wrap items-center gap-2">
-        <span className="rounded-lg border-2 border-ink bg-saffron px-2.5 py-1 text-[11px] font-black uppercase text-ink shadow-[2px_2px_0_#111]">
-          Mera Shehar 3D · {city.name} ({avgClean}% Clean)
-        </span>
-        <span className={`rounded-lg border-2 border-ink px-2.5 py-1 text-[11px] font-black shadow-[2px_2px_0_#111] ${prog.tier.bgClass} ${prog.tier.textClass}`}>
-          L{prog.level}/{MAX_CITY_LEVEL} · {prog.tier.label}
-        </span>
-      </div>
+      {/* Top overlay bar — single flex row so badges never collide on mobile */}
+      <div className="pointer-events-none absolute inset-x-2.5 top-2.5 flex flex-wrap items-start justify-between gap-1.5 sm:inset-x-3 sm:top-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="rounded-lg border-2 border-ink bg-saffron px-2 py-0.5 text-[10px] font-black uppercase text-ink shadow-[2px_2px_0_#111] sm:px-2.5 sm:py-1 sm:text-[11px]">
+            Mera Shehar 3D · {city.name} ({city.stats.cleanlinessScore}% Clean)
+          </span>
+          <span className={`rounded-lg border-2 border-ink px-2 py-0.5 text-[10px] font-black shadow-[2px_2px_0_#111] sm:px-2.5 sm:py-1 sm:text-[11px] ${prog.tier.bgClass} ${prog.tier.textClass}`}>
+            L{prog.level}/{MAX_CITY_LEVEL} · {prog.tier.label}
+          </span>
+        </div>
 
-      {/* Auto-hurdle status badge */}
-      <div className="pointer-events-none absolute top-3 right-3 flex gap-2">
-        <span className="rounded-lg border-2 border-ink bg-slate-950/80 px-2.5 py-1 text-[10px] font-black text-cream backdrop-blur-xs">
+        <span className="rounded-lg border-2 border-ink bg-slate-950/80 px-2 py-0.5 text-[10px] font-black text-cream backdrop-blur-xs sm:px-2.5 sm:py-1">
           {activeHurdles.length > 0
-            ? `⚠️ ${activeHurdles.length} Active Hurdle${activeHurdles.length === 1 ? '' : 's'} — Clean Now!`
+            ? `⚠️ ${activeHurdles.length} Hurdle${activeHurdles.length === 1 ? '' : 's'}`
             : '✅ Auto-hurdles active'}
         </span>
       </div>

@@ -1,9 +1,10 @@
 import {
   createUserWithEmailAndPassword,
+  deleteUser,
   signInWithEmailAndPassword,
   signOut,
 } from 'firebase/auth'
-import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore'
+import { doc, getDoc, serverTimestamp, writeBatch } from 'firebase/firestore'
 import { auth, db, isFirebaseConfigured } from './firebase'
 
 // Storage keys (never store plaintext passwords anywhere!)
@@ -240,25 +241,33 @@ export async function registerUser({
     const cred = await createUserWithEmailAndPassword(auth, authEmail, password)
     const uid = cred.user.uid
 
-    await setDoc(usernameRef, {
-      uid,
-      createdAt: serverTimestamp(),
-    })
-
-    await setDoc(doc(db, 'users', uid), {
-      uid,
-      userId: cleanUserId,
-      fullName: cleanName,
-      contactEmail: cleanEmail,
-      cityId,
-      cityName: cleanCityName,
-      cityState: cleanCityState,
-      cityLat: cityLat ?? null,
-      cityLng: cityLng ?? null,
-      cityNickname: sanitizeText(cityNickname || 'Swachh City', 40),
-      landmarkName: sanitizeText(landmarkName || `${cleanCityName} Heritage Square`, 60),
-      createdAt: serverTimestamp(),
-    })
+    // Atomically claim the unique username AND create the user profile in one batch.
+    // If another player claimed the username at the same instant, roll back the Auth user!
+    try {
+      const batch = writeBatch(db)
+      batch.set(usernameRef, {
+        uid,
+        createdAt: serverTimestamp(),
+      })
+      batch.set(doc(db, 'users', uid), {
+        uid,
+        userId: cleanUserId,
+        fullName: cleanName,
+        contactEmail: cleanEmail,
+        cityId,
+        cityName: cleanCityName,
+        cityState: cleanCityState,
+        cityLat: cityLat ?? null,
+        cityLng: cityLng ?? null,
+        cityNickname: sanitizeText(cityNickname || 'Swachh City', 40),
+        landmarkName: sanitizeText(landmarkName || `${cleanCityName} Heritage Square`, 60),
+        createdAt: serverTimestamp(),
+      })
+      await batch.commit()
+    } catch {
+      await deleteUser(cred.user).catch(() => {})
+      throw new Error('Could not reserve that User ID (it may have just been taken). Please try another.')
+    }
 
     clearFailedLogins()
     return saveSession({

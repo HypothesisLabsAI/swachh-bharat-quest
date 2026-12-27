@@ -22,6 +22,7 @@ function LandmarkDefenseGame({ city, onComplete }) {
     combo: 1,
     enemies: [],
     splashes: [],
+    sparks: [],
     spawnTimer: 0.9,
     hudTick: 0,
   })
@@ -49,6 +50,7 @@ function LandmarkDefenseGame({ city, onComplete }) {
       combo: 1,
       enemies: [],
       splashes: [],
+      sparks: [],
       spawnTimer: 0.6,
       hudTick: 0,
     }
@@ -80,6 +82,18 @@ function LandmarkDefenseGame({ city, onComplete }) {
           s.combo = Math.min(8, s.combo + 1)
           s.score += en.points * s.combo
           hitAny = true
+          for (let k = 0; k < 8; k++) {
+            const ang = (k / 8) * Math.PI * 2 + Math.random() * 0.4
+            const spd = 70 + Math.random() * 90
+            s.sparks.push({
+              x: en.x,
+              y: en.y,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd,
+              life: 0.45,
+              color: k % 2 === 0 ? '#facc15' : '#38bdf8',
+            })
+          }
           playChallanStamp()
           playSuccess(s.combo)
         }
@@ -134,12 +148,19 @@ function LandmarkDefenseGame({ city, onComplete }) {
           }
         }
 
-        // Fade water splashes
+        // Fade water splashes & hit-burst sparks
         for (let i = s.splashes.length - 1; i >= 0; i--) {
           const sp = s.splashes[i]
           sp.r += dt * 110
           sp.alpha -= dt * 2.8
           if (sp.alpha <= 0) s.splashes.splice(i, 1)
+        }
+        for (let i = s.sparks.length - 1; i >= 0; i--) {
+          const pk = s.sparks[i]
+          pk.x += pk.vx * dt
+          pk.y += pk.vy * dt
+          pk.life -= dt
+          if (pk.life <= 0) s.sparks.splice(i, 1)
         }
 
         // End condition
@@ -171,28 +192,67 @@ function LandmarkDefenseGame({ city, onComplete }) {
         }
       }
 
-      // Draw Sky + City Landmark Backdrop
+      // Draw Sky + Twinkling Stars + City Landmark Backdrop
       const sky = ctx.createLinearGradient(0, 0, 0, H)
-      sky.addColorStop(0, '#0f172a')
-      sky.addColorStop(1, '#1e3a8a')
+      sky.addColorStop(0, '#0b1120')
+      sky.addColorStop(0.65, '#1e3a8a')
+      sky.addColorStop(1, '#312e81')
       ctx.fillStyle = sky
       ctx.fillRect(0, 0, W, H)
+
+      // Subtle starfield & glowing crescent moon
+      ctx.fillStyle = 'rgba(255, 248, 220, 0.55)'
+      for (let i = 0; i < 18; i++) {
+        ctx.fillRect((i * 113 + 30) % W, (i * 47 + 18) % (H - 170), 2, 2)
+      }
+      ctx.fillStyle = '#fde68a'
+      ctx.beginPath()
+      ctx.arc(92, 62, 24, 0, Math.PI * 2)
+      ctx.fill()
+
+      // Distant city skyline silhouette
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.55)'
+      for (let i = 0; i < 14; i++) {
+        const bw = 42 + (i % 3) * 18
+        const bh = 36 + ((i * 29) % 58)
+        ctx.fillRect(i * 58 - 10, H - 72 - bh, bw, bh)
+      }
 
       // Ground plaza
       ctx.fillStyle = '#046a38'
       ctx.fillRect(0, H - 72, W, 72)
+      ctx.fillStyle = '#065f46'
+      ctx.fillRect(0, H - 72, W, 8)
 
-      // Central Heritage Monument to defend!
+      // Central Heritage Monument to defend (side minarets, arches & dome!)
+      const mx = W / 2
+      ctx.fillStyle = '#c2410c'
+      ctx.fillRect(mx - 125, H - 144, 24, 72)
+      ctx.fillRect(mx + 101, H - 144, 24, 72)
       ctx.fillStyle = '#e07a16'
-      ctx.fillRect(W / 2 - 95, H - 122, 190, 56)
+      ctx.fillRect(mx - 102, H - 126, 204, 58)
       ctx.fillStyle = '#f59e0b'
       ctx.beginPath()
-      ctx.arc(W / 2, H - 122, 52, Math.PI, 0)
+      ctx.arc(mx, H - 126, 54, Math.PI, 0)
       ctx.fill()
+      // Decorative dome finial
+      ctx.fillStyle = '#fde047'
+      ctx.fillRect(mx - 2, H - 196, 4, 18)
+      ctx.beginPath()
+      ctx.arc(mx, H - 198, 5, 0, Math.PI * 2)
+      ctx.fill()
+      // Arches
+      ctx.fillStyle = '#7c2d12'
+      for (const ox of [-58, 0, 58]) {
+        ctx.beginPath()
+        ctx.arc(mx + ox, H - 92, 16, Math.PI, 0)
+        ctx.fillRect(mx + ox - 16, H - 92, 32, 24)
+        ctx.fill()
+      }
       ctx.fillStyle = '#fff8ec'
       ctx.font = 'bold 14px system-ui'
       ctx.textAlign = 'center'
-      ctx.fillText(city.landmark?.name || `${city.name} Landmark`, W / 2, H - 84)
+      ctx.fillText(city.landmark?.name || `${city.name} Landmark`, mx, H - 40)
 
       // Incoming litter-bugs
       for (const en of s.enemies) {
@@ -207,13 +267,21 @@ function LandmarkDefenseGame({ city, onComplete }) {
         ctx.fillText(en.icon, en.x, en.y + 9)
       }
 
-      // Water cannon splash rings
+      // Water cannon splash rings & hit sparks
       for (const sp of s.splashes) {
         ctx.strokeStyle = `rgba(56, 189, 248, ${Math.max(0, sp.alpha)})`
         ctx.lineWidth = 5
         ctx.beginPath()
         ctx.arc(sp.x, sp.y, sp.r, 0, Math.PI * 2)
         ctx.stroke()
+      }
+      for (const pk of s.sparks) {
+        ctx.globalAlpha = Math.max(0, pk.life * 2)
+        ctx.fillStyle = pk.color
+        ctx.beginPath()
+        ctx.arc(pk.x, pk.y, 4, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.globalAlpha = 1
       }
     }
 
@@ -278,13 +346,18 @@ function LandmarkDefenseGame({ city, onComplete }) {
       {phase === 'finished' && result && (
         <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/75 px-4 text-center backdrop-blur-sm">
           <span className="-skew-x-6 rounded-lg border-2 border-ink bg-saffron px-4 py-1 text-xs font-black uppercase text-ink">
-            {result.won ? '🏆 Landmark Protected!' : '⚠️ Landmark Trashed!'}
+            {result.won
+              ? '🏆 Landmark Protected!'
+              : result.blasted === 0
+                ? '❌ Zero Blasted — Try Again!'
+                : '⚠️ Landmark Trashed!'}
           </span>
           <h3 className="mt-2 text-3xl font-black text-white">
             Score: <span className="text-amber-300">{result.score}</span>
           </h3>
           <p className="mt-1 text-xs font-bold text-cream">
             Litter-bugs Blasted: {result.blasted} · Shields Left: {result.shieldsLeft}/3
+            {result.blasted === 0 && !result.won ? ' · 0 XP earned' : ''}
           </p>
           <button
             type="button"
