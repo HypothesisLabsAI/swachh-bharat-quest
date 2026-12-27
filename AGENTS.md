@@ -25,14 +25,12 @@ Act as a patient, step-by-step coding mentor. The developer is a beginner buildi
 
 ## Current Status & Resume Point
 - **Last Updated:** 2026-12-27
-- **Active Branch:** `main` (all milestones, **6-Game Hinglish Arcade**, **3D City Hub**, **50 Levels**, **Auto Hurdles**, **In-Game Instructions**, **Tight `@user_id` Auth**, and **Dual Leaderboards** merged and pushed to `origin/main`).
+- **Active Branch:** `main` (all milestones, **6-Game Hinglish Arcade**, **3D City Hub**, **50 Levels**, **Auto Hurdles**, **In-Game Instructions**, **Register City Search**, **One-City Membership Lock**, **Tight `@user_id` Auth**, and **Dual Leaderboards** merged and pushed to `origin/main`).
 - **Git State:** Clean on `main`.
 - **Verified:**
-  - `npm run build` passed cleanly (`111 modules`, `908ms`, main chunk `282.59 kB`).
-  - Zero `Spawn Dirt Hurdle` buttons remain; live auto-hurdles fired every `45s` & post-game (`Rush-Hour Litter & Signal Chaos!`, `Legacy Waste Flare-Up!`).
-  - Live browser test on `http://localhost:5173/` verified zero console/overlay errors, `How to Play` toggle across modes, registering `@aarav_jpr` (Full Name, User ID, Email, Home City `Jaipur`, strong password), playing `Swachh Tamasha` (`L4 → L5/50`, `300 pts`), `Sync Batch (1)` updating BOTH **`🏙️ City Rankings`** (`Jaipur` Citizen Pts `300`) and **`👤 Top Citizens`** (`@aarav_jpr` `🥇 #1`, filterable by game), plus clean `Logout` & re-`Login`.
-- **Security Note:** Uses Firebase Auth (salted scrypt) when `.env.local` keys are set, and Web Crypto **PBKDF2-SHA256 (`120,000` rounds) + random 16-byte salt + constant-time comparison + 5-try/30s lockout + generic errors** in local preview mode. No plaintext passwords are ever stored. For production multi-user security, configure `.env.local` with Firebase Spark Plan keys and deploy `firestore.rules`.
+  - `npm run build` passed cleanly (`110 modules`, `799ms`, main chunk `283.87 kB`).
+  - All 18 popular Indian cities verified positive (`0–100`) after fixing signed right-shift (`>>` → `>>>`) in `buildCustomCity()`.
+  - Live browser test on `http://localhost:5173/` verified zero console/overlay errors, **no search bar on main dashboard**, registering `@riya_bpl` with searched city **Bhopal** auto-creating its `Mera Shehar 3D` hub, 6 unlocked games, map pin, and leaderboard row, **strict one-city lock** when visiting **Jaipur** (`👀 Visiting Jaipur (View Only)` banner + all 6 game tabs `🔒` + `Back to Bhopal →`), and `Swachh Tamasha` (`400 pts`) syncing **Bhopal** (`#2`) and **`@riya_bpl`** (`🥇 #1`).
 - **Next Steps:**
   1. Optional: configure real `.env.local` Firebase keys for live multi-user cloud auth & leaderboards and deploy `firestore.rules`.
-  2. Update `README.md` & `CONTRIBUTING.md` to document the 6-game Hinglish arcade, auth, and budget-free JSON schema.
-  3. Deploy live free on Vercel (`https://vercel.com/new` → import `HypothesisLabsAI/swachh-bharat-quest`).
+  2. Update `README.md` & `CONTRIBUTING.md` and deploy free on Vercel (`https://vercel.com/new` → import `HypothesisLabsAI/swachh-bharat-quest`).

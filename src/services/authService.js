@@ -167,6 +167,11 @@ function saveSession(profile) {
     fullName: profile.fullName,
     cityId: profile.cityId,
     cityName: profile.cityName,
+    cityState: profile.cityState || 'India',
+    cityLat: profile.cityLat ?? null,
+    cityLng: profile.cityLng ?? null,
+    cityNickname: profile.cityNickname || 'Swachh City',
+    landmarkName: profile.landmarkName || `${profile.cityName} Heritage Square`,
     mode: profile.mode,
     label: `@${profile.userId}`,
   }
@@ -192,18 +197,31 @@ function userIdToFirebaseEmail(userId) {
   return `${userId}@citizens.swachhbharatquest.app`
 }
 
-export async function registerUser({ fullName, userId, email, cityId, cityName, password }) {
+export async function registerUser({
+  fullName,
+  userId,
+  email,
+  cityId,
+  cityName,
+  cityState,
+  cityLat,
+  cityLng,
+  cityNickname,
+  landmarkName,
+  password,
+}) {
   const cleanName = sanitizeText(fullName, 40)
   const cleanUserId = normalizeUserId(userId)
   const cleanEmail = sanitizeText(email, 80).toLowerCase()
   const cleanCityName = sanitizeText(cityName, 40)
+  const cleanCityState = sanitizeText(cityState || 'India', 40)
 
   if (cleanName.length < 2) throw new Error('Full name must be at least 2 characters.')
   if (!isValidUserId(cleanUserId)) {
     throw new Error('User ID must be 3–20 characters using lowercase letters, numbers, or underscore.')
   }
   if (!isValidEmail(cleanEmail)) throw new Error('Please enter a valid email address.')
-  if (!cityId || !cleanCityName) throw new Error('Please select your home city.')
+  if (!cityId || !cleanCityName) throw new Error('Please search and select your home city.')
 
   const strength = checkPasswordStrength(password)
   if (!strength.ok) {
@@ -234,6 +252,11 @@ export async function registerUser({ fullName, userId, email, cityId, cityName, 
       contactEmail: cleanEmail,
       cityId,
       cityName: cleanCityName,
+      cityState: cleanCityState,
+      cityLat: cityLat ?? null,
+      cityLng: cityLng ?? null,
+      cityNickname: sanitizeText(cityNickname || 'Swachh City', 40),
+      landmarkName: sanitizeText(landmarkName || `${cleanCityName} Heritage Square`, 60),
       createdAt: serverTimestamp(),
     })
 
@@ -244,6 +267,11 @@ export async function registerUser({ fullName, userId, email, cityId, cityName, 
       fullName: cleanName,
       cityId,
       cityName: cleanCityName,
+      cityState: cleanCityState,
+      cityLat,
+      cityLng,
+      cityNickname,
+      landmarkName,
       mode: 'firebase',
     })
   }
@@ -264,6 +292,11 @@ export async function registerUser({ fullName, userId, email, cityId, cityName, 
     contactEmail: cleanEmail,
     cityId,
     cityName: cleanCityName,
+    cityState: cleanCityState,
+    cityLat: cityLat ?? null,
+    cityLng: cityLng ?? null,
+    cityNickname: sanitizeText(cityNickname || 'Swachh City', 40),
+    landmarkName: sanitizeText(landmarkName || `${cleanCityName} Heritage Square`, 60),
     passwordSalt: saltHex,
     passwordHash: hashHex,
     createdAt: new Date().toISOString(),
@@ -277,6 +310,11 @@ export async function registerUser({ fullName, userId, email, cityId, cityName, 
     fullName: cleanName,
     cityId,
     cityName: cleanCityName,
+    cityState: cleanCityState,
+    cityLat,
+    cityLng,
+    cityNickname,
+    landmarkName,
     mode: 'local',
   })
 }
@@ -308,6 +346,11 @@ export async function loginUser({ userId, password }) {
         fullName: data.fullName || cleanUserId,
         cityId: data.cityId || 'jaipur',
         cityName: data.cityName || 'Jaipur',
+        cityState: data.cityState || 'India',
+        cityLat: data.cityLat ?? null,
+        cityLng: data.cityLng ?? null,
+        cityNickname: data.cityNickname,
+        landmarkName: data.landmarkName,
         mode: 'firebase',
       })
     } catch {
@@ -348,6 +391,11 @@ export async function loginUser({ userId, password }) {
     fullName: record.fullName,
     cityId: record.cityId,
     cityName: record.cityName,
+    cityState: record.cityState || 'India',
+    cityLat: record.cityLat ?? null,
+    cityLng: record.cityLng ?? null,
+    cityNickname: record.cityNickname,
+    landmarkName: record.landmarkName,
     mode: 'local',
   })
 }

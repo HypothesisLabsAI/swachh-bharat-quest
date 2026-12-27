@@ -27,9 +27,13 @@ service cloud.firestore {
     }
 
     // Private user profiles (no passwords are ever stored in Firestore).
+    // A user belongs to ONE city permanently — cityId cannot be changed after registration!
     match /users/{uid} {
-      allow read, update: if request.auth != null && request.auth.uid == uid;
+      allow read: if request.auth != null && request.auth.uid == uid;
       allow create: if request.auth != null && request.auth.uid == uid;
+      allow update: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.data.cityId == resource.data.cityId;
       allow delete: if false;
     }
 

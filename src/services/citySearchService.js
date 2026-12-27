@@ -50,9 +50,9 @@ export function buildCustomCity({ name, state, nickname, lat, lng, landmark }) {
   const cleanName = name.trim()
   const seed = hashString(cleanName.toLowerCase())
   const cleanlinessScore = 36 + (seed % 34) // 36–69 so players have real cleanup work!
-  const wasteSegregationRate = 28 + ((seed >> 2) % 35)
-  const waterConservationScore = 26 + ((seed >> 4) % 36)
-  const publicParticipation = 40 + ((seed >> 6) % 35)
+  const wasteSegregationRate = 28 + ((seed >>> 2) % 35)
+  const waterConservationScore = 26 + ((seed >>> 4) % 36)
+  const publicParticipation = 40 + ((seed >>> 6) % 35)
   const population = 400000 + ((seed % 90) * 100000)
 
   const id = slugifyCity(cleanName) || `city-${seed}`

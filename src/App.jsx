@@ -23,7 +23,6 @@ import {
   buildCustomCity,
   loadCustomCities,
   saveCustomCities,
-  slugifyCity,
 } from './services/citySearchService'
 import { ensureAnonymousPlayer } from './services/firebase'
 import {
@@ -44,7 +43,6 @@ import GameHudBar from './components/GameHudBar'
 import GameVfxOverlay from './components/GameVfxOverlay'
 import GameInstructions from './components/GameInstructions'
 import AuthModal from './components/AuthModal'
-import CitySearchBar from './components/CitySearchBar'
 import CityStatsPanel from './components/CityStatsPanel'
 import LeaderboardPanel from './components/LeaderboardPanel'
 
@@ -67,7 +65,7 @@ const ARCADE_MODES = [
   { id: 'dilemma', icon: '🎤', label: 'Swachh Tamasha' },
 ]
 
-const AUTO_HURDLE_INTERVAL_MS = 45000 // Spawn a realistic dirt hurdle automatically every 45s!
+const AUTO_HURDLE_INTERVAL_MS = 45000
 
 function GameLoader({ label = 'Loading game...' }) {
   return (
@@ -99,6 +97,8 @@ function App() {
   }
 
   const [customCities, setCustomCities] = useState(initialCustomRef.current)
+  const customCitiesRef = useRef(customCities)
+  customCitiesRef.current = customCities
   const allBaseCities = useMemo(
     () => [...CITIES, ...customCities].sort((a, b) => a.name.localeCompare(b.name)),
     [customCities],
@@ -156,7 +156,7 @@ function App() {
     const unsubscribe = subscribeToLeaderboard(CITIES, (payload) => {
       if (!active) return
       setLeaderboardEntries({
-        ...buildDefaultLeaderboard(initialCustomRef.current),
+        ...buildDefaultLeaderboard(customCitiesRef.current),
         ...payload.entries,
       })
       setUserLeaderboard(payload.users || {})
@@ -169,11 +169,12 @@ function App() {
     }
   }, [sessionUser])
 
-  // Automatic Dirt Hurdle engine — keeps cities challenging without any debug button!
+  // Auto-hurdles only target the player's own Home City (or active city when guest).
+  const activePlayableCityId = sessionUser?.cityId || selectedCityId
   useEffect(() => {
     const timer = setInterval(() => {
       setCityStates((prev) => {
-        const cur = prev[selectedCityId]
+        const cur = prev[activePlayableCityId]
         if (!cur || (cur.activeHurdles?.length || 0) >= 3) return prev
         const res = spawnDirtHurdle(cur)
         spawnPopup(
@@ -181,15 +182,18 @@ function App() {
           'bad',
           '24%',
         )
-        return { ...prev, [selectedCityId]: res.city }
+        return { ...prev, [activePlayableCityId]: res.city }
       })
     }, AUTO_HURDLE_INTERVAL_MS)
 
     return () => clearInterval(timer)
-  }, [selectedCityId])
+  }, [activePlayableCityId])
 
   const liveCities = allBaseCities.map((city) => cityStates[city.id] || resetCityState(city))
   const selectedCity = cityStates[selectedCityId] || liveCities[0] || null
+  const isVisitingOtherCity = Boolean(
+    sessionUser && selectedCity && selectedCity.id !== sessionUser.cityId,
+  )
   const totalStars = liveCities.reduce((sum, city) => sum + getCityStars(city), 0)
   const maxStars = liveCities.length * 3
 
@@ -217,7 +221,34 @@ function App() {
     }, 2600)
   }
 
+  // Ensure a registered/returning user's Home City exists across map, 3D hub, games & leaderboard!
+  function ensureCityCreatedFromSession(session) {
+    if (!session?.cityId) return
+    if (existingCityIds.has(session.cityId)) return
+
+    const newCity = buildCustomCity({
+      name: session.cityName || session.cityId,
+      state: session.cityState || 'India',
+      nickname: session.cityNickname || 'Swachh City',
+      lat: Number.isFinite(session.cityLat) ? session.cityLat : 22.5,
+      lng: Number.isFinite(session.cityLng) ? session.cityLng : 79.0,
+      landmark: session.landmarkName || `${session.cityName} Heritage Square`,
+    })
+
+    const nextCustom = [...customCities, newCity]
+    customCitiesRef.current = nextCustom
+    setCustomCities(nextCustom)
+    saveCustomCities(nextCustom)
+    setCityStates((prev) => ({ ...prev, [newCity.id]: resetCityState(newCity) }))
+    setLeaderboardEntries((prev) => ({
+      ...prev,
+      ...buildDefaultLeaderboard([newCity]),
+    }))
+  }
+
   function queueMission(updatedCity, type, points) {
+    // Hard anti-cheat rule: block leaderboard queuing for any city other than Home City!
+    if (sessionUser && updatedCity.id !== sessionUser.cityId) return
     setSyncMessage('')
     setPendingEvents((prev) => [...prev, buildMissionEvent(updatedCity, type, points)])
   }
@@ -230,7 +261,6 @@ function App() {
     const nextCount = missionCounter + 1
     setMissionCounter(nextCount)
 
-    // Automatic dirt hurdle after every 2 completed games as well!
     let hurdleSpawned = null
     if (nextCount % 2 === 0 && !isPerfect) {
       const hRes = spawnDirtHurdle(finalCity)
@@ -273,13 +303,14 @@ function App() {
   }
 
   function handleAuthSuccess(session) {
+    ensureCityCreatedFromSession(session)
     setSessionUser(session)
+    setPendingEvents((prev) => prev.filter((ev) => ev.cityId === session.cityId))
     setShowAuthModal(false)
-    if (session.cityId && cityStates[session.cityId]) {
-      setSelectedCityId(session.cityId)
-    }
+    setSelectedCityId(session.cityId)
+    setActiveGame('hub')
     playDholCelebration()
-    spawnPopup(`Welcome @${session.userId} (${session.cityName})!`, 'good', '26%')
+    spawnPopup(`Welcome @${session.userId} · ${session.cityName} Ready! 🏙️`, 'good', '26%')
   }
 
   async function handleLogout() {
@@ -289,55 +320,31 @@ function App() {
     spawnPopup('Logged out safely!', 'horn', '26%')
   }
 
-  function handleAddCustomCity(location) {
-    const slug = slugifyCity(location.name)
-    if (existingCityIds.has(slug)) {
-      setSelectedCityId(slug)
-      setActiveGame('hub')
-      spawnPopup(`Opened ${location.name}!`, 'horn', '26%')
+  function handleSelectGameTab(modeId) {
+    playClick()
+    if (isVisitingOtherCity && modeId !== 'hub') {
+      spawnPopup(`View-only! Switch to ${sessionUser.cityName} to play.`, 'bad', '28%')
       return
     }
-
-    const newCity = buildCustomCity(location)
-    const nextCustom = [...customCities, newCity]
-    setCustomCities(nextCustom)
-    saveCustomCities(nextCustom)
-
-    setCityStates((prev) => ({ ...prev, [newCity.id]: resetCityState(newCity) }))
-    setLeaderboardEntries((prev) => ({
-      ...prev,
-      ...buildDefaultLeaderboard([newCity]),
-    }))
-    setSelectedCityId(newCity.id)
-    setActiveGame('hub')
-    playDholCelebration()
-    spawnPopup(`Added ${newCity.name} 3D Hub! 🏙️`, 'good', '28%')
-  }
-
-  function handleRemoveCustomCity(cityId) {
-    playClick()
-    const nextCustom = customCities.filter((c) => c.id !== cityId)
-    setCustomCities(nextCustom)
-    saveCustomCities(nextCustom)
-    setCityStates((prev) => {
-      const copy = { ...prev }
-      delete copy[cityId]
-      return copy
-    })
-    setLeaderboardEntries((prev) => {
-      const copy = { ...prev }
-      delete copy[cityId]
-      return copy
-    })
-    if (selectedCityId === cityId) setSelectedCityId('jaipur')
+    setActiveGame(modeId)
   }
 
   function handleEnterZone(zone) {
     playClick()
+    if (isVisitingOtherCity) {
+      spawnPopup(`View-only! You represent ${sessionUser.cityName}.`, 'bad', '28%')
+      return
+    }
     setActiveGame(zone.targetTab)
   }
 
   function finishGame(cityId, zoneId, missionType, quipKind, xp, points, isPerfect, updater) {
+    // Hard anti-cheat rule: registered users can ONLY score & update their own Home City!
+    if (sessionUser && cityId !== sessionUser.cityId) {
+      playFail()
+      spawnPopup(`Blocked: You can only play for ${sessionUser.cityName}!`, 'bad', '28%')
+      return
+    }
     const cur = cityStates[cityId]
     if (!cur) return
     const updated = updater(cur)
@@ -437,6 +444,10 @@ function App() {
   function handleSelectCity(cityId) {
     playClick()
     setSelectedCityId(cityId)
+    // If inspecting another city while logged in, switch to read-only 3D City Hub view!
+    if (sessionUser && cityId !== sessionUser.cityId) {
+      setActiveGame('hub')
+    }
   }
 
   function buildShareText() {
@@ -533,36 +544,30 @@ function App() {
       />
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 sm:px-6 pt-4 pb-8 flex flex-col gap-5">
-        <CitySearchBar
-          existingCityIds={existingCityIds}
-          customCities={customCities}
-          onAddCity={handleAddCustomCity}
-          onSelectCity={handleSelectCity}
-          onRemoveCustomCity={handleRemoveCustomCity}
-        />
-
-        {/* ONE UNIFIED MULTI-GAME ARCADE WINDOW */}
+        {/* ONE UNIFIED MULTI-GAME ARCADE WINDOW (city search now lives inside Register!) */}
         {selectedCity && (
           <section className="overflow-hidden rounded-3xl border-[3px] border-ink bg-white shadow-[6px_6px_0_#1F2A24]">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b-[3px] border-ink bg-ink px-3 py-2.5">
               <div className="flex flex-wrap items-center gap-1.5">
                 {ARCADE_MODES.map((mode) => {
                   const isActive = activeGame === mode.id
+                  const isLocked = isVisitingOtherCity && mode.id !== 'hub'
                   return (
                     <button
                       key={mode.id}
                       type="button"
-                      onClick={() => {
-                        playClick()
-                        setActiveGame(mode.id)
-                      }}
-                      className={`cursor-pointer rounded-xl border-2 px-3 py-1.5 text-[11px] font-black transition-all ${
-                        isActive
-                          ? 'border-saffron bg-saffron text-ink shadow-[2px_2px_0_#fff]'
-                          : 'border-white/15 bg-white/10 text-cream hover:bg-white/20'
+                      onClick={() => handleSelectGameTab(mode.id)}
+                      className={`rounded-xl border-2 px-3 py-1.5 text-[11px] font-black transition-all ${
+                        isLocked
+                          ? 'cursor-not-allowed border-white/10 bg-white/5 text-cream/40'
+                          : isActive
+                            ? 'cursor-pointer border-saffron bg-saffron text-ink shadow-[2px_2px_0_#fff]'
+                            : 'cursor-pointer border-white/15 bg-white/10 text-cream hover:bg-white/20'
                       }`}
+                      title={isLocked ? `Switch to ${sessionUser.cityName} to play` : mode.label}
                     >
-                      {mode.icon} {mode.label}
+                      {isLocked ? '🔒 ' : `${mode.icon} `}
+                      {mode.label}
                     </button>
                   )
                 })}
@@ -577,6 +582,24 @@ function App() {
               </button>
             </div>
 
+            {/* Strict One-City Read-Only Visitor Banner */}
+            {isVisitingOtherCity && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b-[3px] border-ink bg-amber-200 px-4 py-2.5 text-xs font-black text-ink">
+                <span>
+                  👀 Visiting <strong>{selectedCity.name}</strong> (View Only) — You represent{' '}
+                  <strong className="text-emerald-india">{sessionUser.cityName}</strong>! You
+                  can inspect other cities, but can only play &amp; rank for your own city.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleSelectCity(sessionUser.cityId)}
+                  className="shrink-0 cursor-pointer rounded-lg border-2 border-ink bg-emerald-india px-3 py-1 text-[11px] font-black text-white shadow-[2px_2px_0_#111]"
+                >
+                  Back to {sessionUser.cityName} →
+                </button>
+              </div>
+            )}
+
             {showInstructions && (
               <GameInstructions
                 activeGame={activeGame}
@@ -589,26 +612,26 @@ function App() {
                 {activeGame === 'hub' && (
                   <CityHub3D city={selectedCity} onEnterZone={handleEnterZone} />
                 )}
-                {activeGame === 'kalesh' && (
+                {!isVisitingOtherCity && activeGame === 'kalesh' && (
                   <SwachhKaleshGame city={selectedCity} onComplete={handleKaleshComplete} />
                 )}
-                {activeGame === 'traffic' && (
+                {!isVisitingOtherCity && activeGame === 'traffic' && (
                   <TrafficPatrolGame city={selectedCity} onComplete={handleTrafficComplete} />
                 )}
-                {activeGame === 'landmark' && (
+                {!isVisitingOtherCity && activeGame === 'landmark' && (
                   <LandmarkDefenseGame city={selectedCity} onComplete={handleDefenseComplete} />
                 )}
-                {activeGame === 'kachra' && (
+                {!isVisitingOtherCity && activeGame === 'kachra' && (
                   <KachraGaadiQuest
                     city={selectedCity}
                     onComplete={handleKachraComplete}
                     onMiss={handleQuestMiss}
                   />
                 )}
-                {activeGame === 'nala' && (
+                {!isVisitingOtherCity && activeGame === 'nala' && (
                   <NalaBlitzQuest city={selectedCity} onComplete={handleNalaComplete} />
                 )}
-                {activeGame === 'dilemma' && (
+                {!isVisitingOtherCity && activeGame === 'dilemma' && (
                   <DilemmaCard city={selectedCity} onChoose={handleCivicComplete} />
                 )}
               </Suspense>
@@ -670,7 +693,6 @@ function App() {
           </div>
         </div>
 
-        {/* Dual Leaderboards: City Rankings & Individual User Rankings */}
         <LeaderboardPanel
           entries={leaderboardEntries}
           users={userLeaderboard}

@@ -144,6 +144,11 @@ export async function flushMissionBatch({
   const updatedUserUpdates = {}
 
   for (const event of pendingEvents) {
+    // Hard anti-cheat rule: a signed-in user can ONLY update their own registered Home City!
+    if (sessionUser?.cityId && event.cityId !== sessionUser.cityId) {
+      continue
+    }
+
     const pts = Math.max(10, Math.round(event.points || 0))
     const prevCity = nextEntries[event.cityId] || {
       id: event.cityId,
