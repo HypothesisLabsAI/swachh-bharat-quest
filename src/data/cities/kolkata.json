@@ -1,0 +1,59 @@
+{
+  "id": "kolkata",
+  "name": "Kolkata",
+  "state": "West Bengal",
+  "nickname": "The City of Joy",
+  "coordinates": [22.5726, 88.3639],
+  "stats": {
+    "population": 15100000,
+    "cleanlinessScore": 38,
+    "wasteSegregationRate": 32,
+    "waterConservationScore": 35,
+    "publicParticipation": 46,
+    "budgetLakhs": 480
+  },
+  "landmark": {
+    "id": "prinsep-ghat-riverfront",
+    "name": "Prinsep Ghat Riverfront",
+    "description": "Revitalize the historic Hooghly promenade with twin segregated bins, eco-immersion ponds, and clean evening food stalls.",
+    "costLakhs": 85,
+    "minCleanliness": 48,
+    "effects": {
+      "cleanlinessScore": 13,
+      "waterConservationScore": 12,
+      "publicParticipation": 11
+    }
+  },
+  "dilemmas": [
+    {
+      "id": "kolkata-canal-festival-waste",
+      "title": "Canal Desilting & Festival Waste",
+      "category": "Water & Heritage",
+      "description": "Heavy footfall during festivals leaves floral and plastic waste along heritage canals right before monsoon peaks. What is your move?",
+      "choices": [
+        {
+          "id": "eco-pond-and-club-partners",
+          "label": "Partner with local puja committees for eco-ponds and daily collection",
+          "costLakhs": 65,
+          "effects": {
+            "cleanlinessScore": 12,
+            "waterConservationScore": 10,
+            "publicParticipation": 14
+          },
+          "outcome": "Neighborhood clubs champion biodegradable materials, easing canal blockages and lifting civic pride."
+        },
+        {
+          "id": "post-festival-dredging",
+          "label": "Wait until festivals end and pay contractors for emergency dredging",
+          "costLakhs": 45,
+          "effects": {
+            "cleanlinessScore": 5,
+            "waterConservationScore": 2,
+            "publicParticipation": -5
+          },
+          "outcome": "Canals are cleared eventually, but streets smell bad for days and monsoon drainage suffers."
+        }
+      ]
+    }
+  ]
+}

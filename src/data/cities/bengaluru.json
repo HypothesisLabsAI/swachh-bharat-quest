@@ -1,0 +1,59 @@
+{
+  "id": "bengaluru",
+  "name": "Bengaluru",
+  "state": "Karnataka",
+  "nickname": "The Garden City",
+  "coordinates": [12.9716, 77.5946],
+  "stats": {
+    "population": 13600000,
+    "cleanlinessScore": 62,
+    "wasteSegregationRate": 55,
+    "waterConservationScore": 44,
+    "publicParticipation": 68,
+    "budgetLakhs": 620
+  },
+  "landmark": {
+    "id": "lalbagh-lakefront",
+    "name": "Lalbagh Botanical Lakefront",
+    "description": "Restore lake walking paths with rainwater recharge pits, leaf-composting bays, and zero-plastic visitor zones.",
+    "costLakhs": 95,
+    "minCleanliness": 65,
+    "effects": {
+      "cleanlinessScore": 9,
+      "waterConservationScore": 12,
+      "publicParticipation": 8
+    }
+  },
+  "dilemmas": [
+    {
+      "id": "bengaluru-black-spot-dumping",
+      "title": "Street-Corner Garbage Black Spots",
+      "category": "Waste Management",
+      "description": "Late-night dumping keeps turning residential corners into open waste spots. How should the ward respond?",
+      "choices": [
+        {
+          "id": "ward-beautification-volunteers",
+          "label": "Clear spots with resident volunteers and add evening pickup carts",
+          "costLakhs": 60,
+          "effects": {
+            "cleanlinessScore": 9,
+            "wasteSegregationRate": 7,
+            "publicParticipation": 11
+          },
+          "outcome": "Clean painted corners and flexible evening carts win over commuters and sharply cut overnight dumping."
+        },
+        {
+          "id": "cctv-fines-only",
+          "label": "Install cameras and issue strict fines without extra collection slots",
+          "costLakhs": 30,
+          "effects": {
+            "cleanlinessScore": 5,
+            "wasteSegregationRate": 2,
+            "publicParticipation": -6
+          },
+          "outcome": "Dumping drops on monitored streets, though residents complain about missed pickup windows."
+        }
+      ]
+    }
+  ]
+}

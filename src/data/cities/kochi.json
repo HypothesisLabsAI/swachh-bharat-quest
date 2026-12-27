@@ -1,0 +1,59 @@
+{
+  "id": "kochi",
+  "name": "Kochi",
+  "state": "Kerala",
+  "nickname": "Queen of the Arabian Sea",
+  "coordinates": [9.9312, 76.2673],
+  "stats": {
+    "population": 2100000,
+    "cleanlinessScore": 79,
+    "wasteSegregationRate": 76,
+    "waterConservationScore": 72,
+    "publicParticipation": 82,
+    "budgetLakhs": 460
+  },
+  "landmark": {
+    "id": "fort-kochi-backwaters",
+    "name": "Fort Kochi Heritage Backwaters",
+    "description": "Protect the coastal fishing promenade with solar-powered waste boats, plastic recovery hubs, and zero-waste tourism stalls.",
+    "costLakhs": 80,
+    "minCleanliness": 80,
+    "effects": {
+      "cleanlinessScore": 8,
+      "waterConservationScore": 10,
+      "publicParticipation": 8
+    }
+  },
+  "dilemmas": [
+    {
+      "id": "kochi-island-waste-ferry",
+      "title": "Island Waste Transfer & Home Composting",
+      "category": "Waste Segregation",
+      "description": "Growing tourism strains waste boats connecting island wards to the mainland plant. How should Kochi cut transfer volume?",
+      "choices": [
+        {
+          "id": "subsidize-home-biobins",
+          "label": "Subsidize bio-bins and expand Haritha Karma Sena doorstep pickup",
+          "costLakhs": 55,
+          "effects": {
+            "cleanlinessScore": 7,
+            "wasteSegregationRate": 11,
+            "publicParticipation": 9
+          },
+          "outcome": "Wet waste is composted right in backyards, cutting boat trips and keeping Fort Kochi spotless."
+        },
+        {
+          "id": "extra-diesel-barges",
+          "label": "Charter extra diesel waste barges to haul mixed waste to the mainland",
+          "costLakhs": 65,
+          "effects": {
+            "cleanlinessScore": 4,
+            "wasteSegregationRate": -3,
+            "publicParticipation": -2
+          },
+          "outcome": "Bins stay empty during peak season, though fuel costs and backwater emissions climb."
+        }
+      ]
+    }
+  ]
+}

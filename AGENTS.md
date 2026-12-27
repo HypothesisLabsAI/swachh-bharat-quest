@@ -25,14 +25,13 @@ Act as a patient, step-by-step coding mentor. The developer is a beginner buildi
 
 ## Current Status & Resume Point
 - **Last Updated:** 2026-12-27
-- **Active Branch:** `main` (Milestones 0–5 and **Pre-Monsoon Nala Blitz** are all merged and pushed to `origin/main`).
-- **Git State:** Clean — **Pre-Monsoon Nala Blitz** (`feat/nala-blitz-quest`) is committed, merged into `main`, and pushed to GitHub.
+- **Active Branch:** `main` (Milestones 0–5, **Pre-Monsoon Nala Blitz**, and **8 cities** are all merged and pushed to `origin/main`).
+- **Git State:** Clean — `feat/add-south-east-cities` (`bengaluru`, `chennai`, `kolkata`, `kochi`) is committed, merged into `main`, and pushed to GitHub.
 - **Verified:**
-  - `npm run build` passes cleanly (`91 modules`).
-  - Engine + live browser test on `http://localhost:5173/` verified `Varanasi` optimal `4/4` clear (`49 → 56`, `L2 → L3`, Water `38 → 52`, Budget `₹420L → ₹385L`, shield icon, progress pill, and `Sync Batch (1)` queued) with zero console/overlay errors.
-  - Fixed a post-completion double-subtraction display bug on `remainingBudget` in `NalaBlitzQuest.jsx`.
+  - All 8 city JSON files validated and `npm run build` passed cleanly (`95 modules`).
+  - Live browser test on `http://localhost:5173/` verified all 8 cities auto-load across all 5 Cleanliness Levels (`L1` Kolkata `38` → `L5` Indore `92`) on the map, selector pills, dilemmas, landmarks, and National City Leaderboard with zero console/overlay errors.
 - **Current Architecture & Key Files:**
-  - `src/data/cities/*.json` — modular city data (`jaipur.json`, `indore.json`, `varanasi.json`, `pune.json`) with `coordinates`, `stats`, `landmark`, and `dilemmas`.
+  - `src/data/cities/*.json` — 8 modular cities (`bengaluru`, `chennai`, `indore`, `jaipur`, `kochi`, `kolkata`, `pune`, `varanasi`) with `coordinates`, `stats`, `landmark`, and `dilemmas`.
   - `src/data/cities/index.js` — auto-loads all `*.json` files via `import.meta.glob('./*.json', { eager: true })`, exports 5-level `CLEANLINESS_LEVELS`, `getCleanlinessTier(score)`, and `getNextLevelInfo(score)`.
   - `src/engine/cleanlinessEngine.js` — pure JS engine with dilemma logic, landmark unlock/restore, **7 AM Kachra Gaadi** data & scoring, **Pre-Monsoon Nala Blitz** drains/actions/scoring, and `resetCityState`.
   - `src/services/firebase.js` — Spark Plan Firebase initialization reading `VITE_FIREBASE_*` env vars, auto-detects `isFirebaseConfigured`, and runs `ensureAnonymousPlayer()`.
@@ -42,4 +41,4 @@ Act as a patient, step-by-step coding mentor. The developer is a beginner buildi
 - **Exact Next Steps to Pick Up Here:**
   1. Deploy live for free on Vercel (`https://vercel.com/new` → import `swachh-bharat-quest`) or Firebase Hosting (`firebase init hosting && firebase deploy`).
   2. Optional anytime: copy `.env.example` to `.env.local` (and add env vars in Vercel) with real Firebase Spark Plan keys to flip the leaderboard from Local Mode to Live Firebase!
-  3. More future enhancements: add more cities via PR (see `CONTRIBUTING.md`), add a second dilemma per city, update `README.md` / `CONTRIBUTING.md` to highlight **Pre-Monsoon Nala Blitz**, or add Vitest unit tests for `cleanlinessEngine.js`.
+  3. More future enhancements: add a second dilemma per city, update `README.md` / `CONTRIBUTING.md` for 8 cities + **Pre-Monsoon Nala Blitz**, or add Vitest unit tests for `cleanlinessEngine.js`.
