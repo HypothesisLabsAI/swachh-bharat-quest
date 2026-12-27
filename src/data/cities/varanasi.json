@@ -1,0 +1,47 @@
+{
+  "id": "varanasi",
+  "name": "Varanasi",
+  "state": "Uttar Pradesh",
+  "nickname": "The City of Ghats",
+  "coordinates": [25.3176, 82.9739],
+  "stats": {
+    "population": 1700000,
+    "cleanlinessScore": 49,
+    "wasteSegregationRate": 36,
+    "waterConservationScore": 38,
+    "publicParticipation": 52,
+    "budgetLakhs": 420
+  },
+  "dilemmas": [
+    {
+      "id": "varanasi-ghat-flower-waste",
+      "title": "Pilgrimage Litter on the Ganga Ghats",
+      "category": "Water & Heritage",
+      "description": "Thousands of daily visitors leave flower garlands, clay cups, and plastic offerings along the ghats, especially before monsoon surges. What is your plan?",
+      "choices": [
+        {
+          "id": "flower-compost-units",
+          "label": "Set up ghat-side collection bins and flower-to-incense units",
+          "costLakhs": 75,
+          "effects": {
+            "cleanlinessScore": 12,
+            "waterConservationScore": 14,
+            "publicParticipation": 10
+          },
+          "outcome": "Devotees embrace eco-friendly offerings, turning tonnes of floral waste into compost and incense while keeping the river cleaner."
+        },
+        {
+          "id": "extra-night-sweeping",
+          "label": "Increase night sweeping crews without changing visitor habits",
+          "costLakhs": 35,
+          "effects": {
+            "cleanlinessScore": 5,
+            "waterConservationScore": 2,
+            "publicParticipation": -4
+          },
+          "outcome": "Mornings look tidier at first, but waste piles up again by afternoon and drains still clog during heavy rains."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "id": "indore",
+  "name": "Indore",
+  "state": "Madhya Pradesh",
+  "nickname": "India's Cleanest City",
+  "coordinates": [22.7196, 75.8577],
+  "stats": {
+    "population": 3300000,
+    "cleanlinessScore": 92,
+    "wasteSegregationRate": 95,
+    "waterConservationScore": 78,
+    "publicParticipation": 90,
+    "budgetLakhs": 650
+  },
+  "dilemmas": [
+    {
+      "id": "indore-informal-workers",
+      "title": "Supporting Informal Waste Workers",
+      "category": "Waste Management",
+      "description": "As automated sorting expands at processing plants, informal waste pickers risk losing their livelihoods. How should the municipal corporation respond?",
+      "choices": [
+        {
+          "id": "co-op-integration",
+          "label": "Hire waste workers into formal cooperatives with safety gear",
+          "costLakhs": 80,
+          "effects": {
+            "cleanlinessScore": 4,
+            "wasteSegregationRate": 5,
+            "publicParticipation": 8
+          },
+          "outcome": "Experienced workers boost dry-waste recovery and gain stable wages, protective equipment, and community respect."
+        },
+        {
+          "id": "automation-only",
+          "label": "Rely only on automated machines to cut long-term operating costs",
+          "costLakhs": 45,
+          "effects": {
+            "cleanlinessScore": 2,
+            "wasteSegregationRate": -2,
+            "publicParticipation": -12
+          },
+          "outcome": "Machines process waste quickly, but local resistance grows and fine-grained plastic sorting drops."
+        }
+      ]
+    }
+  ]
+}

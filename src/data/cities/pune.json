@@ -1,0 +1,47 @@
+{
+  "id": "pune",
+  "name": "Pune",
+  "state": "Maharashtra",
+  "nickname": "Oxford of the East",
+  "coordinates": [18.5204, 73.8567],
+  "stats": {
+    "population": 4500000,
+    "cleanlinessScore": 72,
+    "wasteSegregationRate": 66,
+    "waterConservationScore": 62,
+    "publicParticipation": 74,
+    "budgetLakhs": 580
+  },
+  "dilemmas": [
+    {
+      "id": "pune-society-composting",
+      "title": "Apartment Wet-Waste Composting Mandate",
+      "category": "Waste Segregation",
+      "description": "Large housing societies are expanding rapidly, straining landfill capacity and municipal budgets. How should the city handle wet waste?",
+      "choices": [
+        {
+          "id": "tax-rebate-compost",
+          "label": "Offer property tax rebates to societies that compost on-site",
+          "costLakhs": 55,
+          "effects": {
+            "cleanlinessScore": 9,
+            "wasteSegregationRate": 14,
+            "publicParticipation": 11
+          },
+          "outcome": "Residents eagerly adopt rooftop and garden composters, sharply cutting truck trips to overflowing landfills."
+        },
+        {
+          "id": "central-truck-pickup",
+          "label": "Keep centralized collection trucks running at double frequency",
+          "costLakhs": 90,
+          "effects": {
+            "cleanlinessScore": 5,
+            "wasteSegregationRate": -3,
+            "publicParticipation": 2
+          },
+          "outcome": "Streets stay clean in the short term, but diesel costs drain the budget and landfills fill up faster."
+        }
+      ]
+    }
+  ]
+}
