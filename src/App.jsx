@@ -7,10 +7,13 @@ import {
   applyLandmarkDefenseResult,
   applyNalaBlitzResult,
   applyTrafficPatrolResult,
+  clearSavedCityStates,
   createInitialCityStates,
   getCityStars,
   getRandomDesiQuip,
+  hydrateCityStatesFromLeaderboard,
   resetCityState,
+  saveCityStates,
 } from './engine/cleanlinessEngine'
 import {
   MAX_CITY_LEVEL,
@@ -218,19 +221,30 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionUser?.cityId, existingCityIds])
 
-  // Auto-hurdles only target the player's own Home City (or active city when guest).
+  // Auto-hurdles pause while actively inside a mini-game (only tick in 3D Hub) & cap at 2 below L21.
   useEffect(() => {
+    if (activeGame !== 'hub') return undefined
     const timer = setInterval(() => {
       setCityStates((prev) => {
         const cur = prev[activePlayableCityId]
-        if (!cur || (cur.activeHurdles?.length || 0) >= 3) return prev
+        const maxHurdles = (cur?.level || 1) <= 20 ? 2 : 3
+        if (!cur || (cur.activeHurdles?.length || 0) >= maxHurdles) return prev
         const res = spawnDirtHurdle(cur)
         return { ...prev, [activePlayableCityId]: res.city }
       })
     }, AUTO_HURDLE_INTERVAL_MS)
 
     return () => clearInterval(timer)
-  }, [activePlayableCityId])
+  }, [activePlayableCityId, activeGame])
+
+  // Persist city progress locally and hydrate upward whenever Firestore/leaderboard entries update.
+  useEffect(() => {
+    saveCityStates(cityStates)
+  }, [cityStates])
+
+  useEffect(() => {
+    setCityStates((prev) => hydrateCityStatesFromLeaderboard(prev, leaderboardEntries))
+  }, [leaderboardEntries])
 
   // Trigger auto-hurdle popup cleanly as a side effect (pure under React StrictMode!).
   useEffect(() => {
@@ -310,28 +324,45 @@ function App() {
   }
 
   function applyProgression(afterCity, zoneId, xpAmount, kind, isPerfect = false) {
-    const cleaned = applyZoneCleanup(afterCity, zoneId, isPerfect ? 26 : 18)
-    const xpResult = addCityXp(cleaned, xpAmount)
+    const clearedHurdle = (afterCity.activeHurdles || []).find((h) => h.zoneId === zoneId)
+    const nextStreak = streak + 1
+    setStreak(nextStreak)
+
+    const streakMultiplier = 1 + Math.min(0.5, (nextStreak - 1) * 0.1)
+    const bountyXp = clearedHurdle ? 75 : 0
+    const totalEarnedXp = Math.round(xpAmount * streakMultiplier) + bountyXp
+
+    const cleanBoost = (isPerfect ? 26 : 18) + (clearedHurdle ? 6 : 0)
+    const cleaned = applyZoneCleanup(afterCity, zoneId, cleanBoost)
+    const xpResult = addCityXp(cleaned, totalEarnedXp)
     let finalCity = xpResult.city
 
     const nextCount = missionCounter + 1
     setMissionCounter(nextCount)
 
     let hurdleSpawned = null
-    if (nextCount % 2 === 0 && !isPerfect) {
+    const maxHurdles = (finalCity.level || 1) <= 20 ? 2 : 3
+    if (nextCount % 3 === 0 && !isPerfect && (finalCity.activeHurdles?.length || 0) < maxHurdles) {
       const hRes = spawnDirtHurdle(finalCity)
       finalCity = hRes.city
       hurdleSpawned = hRes.hurdle
     }
 
-    const nextStreak = streak + 1
-    setStreak(nextStreak)
-
     spawnPopup(
-      `+${xpAmount} XP${nextStreak >= 2 ? ` · 🔥x${nextStreak}` : ''}`,
+      `+${totalEarnedXp} XP${nextStreak >= 2 ? ` · 🔥x${nextStreak}` : ''}`,
       'good',
       '30%',
     )
+
+    if (clearedHurdle) {
+      setTimeout(() => {
+        spawnPopup(
+          `🛡️ Hurdle Cleared! +75 Bounty XP & +100 Pts!`,
+          'horn',
+          '38%',
+        )
+      }, 320)
+    }
 
     if (xpResult.leveledUp) {
       triggerCelebration(
@@ -342,7 +373,7 @@ function App() {
       triggerCelebration('VICTORY!', getRandomDesiQuip(kind))
     } else {
       playSuccess(nextStreak)
-      spawnPopup(getRandomDesiQuip(kind), 'good', '40%')
+      spawnPopup(getRandomDesiQuip(kind), 'good', '44%')
     }
 
     if (hurdleSpawned) {
@@ -350,12 +381,12 @@ function App() {
         spawnPopup(
           `${hurdleSpawned.icon} ${hurdleSpawned.title} (-${hurdleSpawned.dropAmount}%)`,
           'bad',
-          '48%',
+          '52%',
         )
-      }, 650)
+      }, 750)
     }
 
-    return finalCity
+    return { finalCity, bonusPoints: clearedHurdle ? 100 : 0 }
   }
 
   function handleAuthSuccess(session) {
@@ -419,9 +450,9 @@ function App() {
       return
     }
 
-    const finalCity = applyProgression(updated, zoneId, xp, quipKind, isPerfect)
+    const { finalCity, bonusPoints } = applyProgression(updated, zoneId, xp, quipKind, isPerfect)
     setCityStates((prev) => ({ ...prev, [cityId]: finalCity }))
-    queueMission(finalCity, missionType, points)
+    queueMission(finalCity, missionType, points + bonusPoints)
   }
 
   const handleKaleshComplete = (cityId, result) => {
@@ -625,9 +656,13 @@ function App() {
 
   function handleResetLocalBoard() {
     playClick()
+    clearSavedCityStates()
     const reset = resetLocalLeaderboard(allBaseCities)
     setLeaderboardEntries(reset.entries)
     setUserLeaderboard(reset.users)
+    setCityStates(createInitialCityStates(allBaseCities))
+    setStreak(0)
+    setMissionCounter(0)
     setPendingEvents([])
     setSyncMessage('Local City & User leaderboards reset.')
   }

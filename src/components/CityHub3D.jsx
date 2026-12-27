@@ -343,7 +343,7 @@ function CityHub3D({ city, onEnterZone }) {
                   {zone.name}
                 </div>
                 <div className="truncate text-[9px] font-bold text-ink/60">
-                  {hasHurdle ? 'HURDLE! Clean →' : `Play ${zone.gameLabel} →`}
+                  {hasHurdle ? 'HURDLE! +75 Bounty XP →' : `Play ${zone.gameLabel} →`}
                 </div>
               </button>
             )

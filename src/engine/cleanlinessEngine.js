@@ -1,8 +1,11 @@
 import {
   createInitialZones,
+  getCumulativeXpForLevel,
   getLevelProgressFromXp,
   getStarterXpForScore,
 } from './progressionEngine.js'
+
+const CITY_STATES_STORAGE_KEY = 'swachh-bharat-quest-city-states-v1'
 
 // Pure JavaScript game scoring & progression engine (no React, NO budgets!).
 
@@ -52,11 +55,110 @@ function applyEffects(city, effects, decisionMeta) {
 }
 
 export function createInitialCityStates(cities) {
+  const savedMap = loadSavedCityStates()
   const stateById = {}
   for (const city of cities) {
-    stateById[city.id] = resetCityState(city)
+    const base = resetCityState(city)
+    const saved = savedMap[city.id]
+    if (saved) {
+      const mergedXp = Math.max(base.totalXp, saved.totalXp || 0)
+      stateById[city.id] = {
+        ...base,
+        ...saved,
+        stats: { ...base.stats, ...(saved.stats || {}) },
+        zones: { ...base.zones, ...(saved.zones || {}) },
+        activeHurdles: Array.isArray(saved.activeHurdles) ? saved.activeHurdles : [],
+        totalXp: mergedXp,
+        level: getLevelProgressFromXp(mergedXp).level,
+      }
+    } else {
+      stateById[city.id] = base
+    }
   }
   return stateById
+}
+
+export function loadSavedCityStates() {
+  if (typeof localStorage === 'undefined') return {}
+  try {
+    const raw = localStorage.getItem(CITY_STATES_STORAGE_KEY)
+    const parsed = raw ? JSON.parse(raw) : {}
+    return parsed && typeof parsed === 'object' ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
+export function saveCityStates(stateById = {}) {
+  if (typeof localStorage === 'undefined') return
+  try {
+    const compact = {}
+    for (const [id, c] of Object.entries(stateById)) {
+      if (!c) continue
+      compact[id] = {
+        stats: c.stats,
+        totalXp: c.totalXp,
+        level: c.level,
+        zones: c.zones,
+        activeHurdles: c.activeHurdles || [],
+        landmarkRestored: Boolean(c.landmarkRestored),
+        kachraGaadiCompleted: Boolean(c.kachraGaadiCompleted),
+        kachraGaadiBestScore: c.kachraGaadiBestScore || 0,
+        nalaBlitzCompleted: Boolean(c.nalaBlitzCompleted),
+        nalaBlitzBestCleared: c.nalaBlitzBestCleared || 0,
+        kaleshCompleted: Boolean(c.kaleshCompleted),
+        kaleshBestScore: c.kaleshBestScore || 0,
+        kaleshWins: c.kaleshWins || 0,
+        trafficCompleted: Boolean(c.trafficCompleted),
+        trafficBestScore: c.trafficBestScore || 0,
+        defenseCompleted: Boolean(c.defenseCompleted),
+        defenseBestScore: c.defenseBestScore || 0,
+        civicCompleted: Boolean(c.civicCompleted),
+        civicBestScore: c.civicBestScore || 0,
+      }
+    }
+    localStorage.setItem(CITY_STATES_STORAGE_KEY, JSON.stringify(compact))
+  } catch {
+    // Ignore storage quota limits.
+  }
+}
+
+export function clearSavedCityStates() {
+  if (typeof localStorage === 'undefined') return
+  try {
+    localStorage.removeItem(CITY_STATES_STORAGE_KEY)
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+// Hydrate cityStates upward from authoritative leaderboard entries (prevents reload regression).
+export function hydrateCityStatesFromLeaderboard(prevStates = {}, entries = {}) {
+  let changed = false
+  const next = { ...prevStates }
+  for (const [cityId, entry] of Object.entries(entries || {})) {
+    const cur = next[cityId]
+    if (!cur || !entry) continue
+    const targetLevel = Math.max(cur.level || 1, entry.level || 1)
+    const targetClean = Math.max(cur.stats?.cleanlinessScore || 0, entry.cleanlinessScore || 0)
+    const minXpForTarget = getCumulativeXpForLevel(targetLevel)
+    const nextXp = Math.max(cur.totalXp || 0, minXpForTarget)
+    const resolvedLevel = getLevelProgressFromXp(nextXp).level
+
+    if (resolvedLevel > (cur.level || 1) || targetClean > (cur.stats?.cleanlinessScore || 0) || nextXp > (cur.totalXp || 0)) {
+      changed = true
+      next[cityId] = {
+        ...cur,
+        totalXp: nextXp,
+        level: resolvedLevel,
+        stats: {
+          ...cur.stats,
+          cleanlinessScore: clampScore(targetClean),
+        },
+      }
+    }
+  }
+  return changed ? next : prevStates
 }
 
 export function applyKaleshRaceResult(
@@ -339,17 +441,24 @@ export function getCityStars(city) {
     city.civicCompleted,
   ].filter(Boolean).length
 
-  if (gamesDone >= 4 && city.stats.cleanlinessScore >= 85) return 3
-  if (gamesDone >= 2 || city.stats.cleanlinessScore >= 85) return 2
+  if (gamesDone >= 5 && city.stats.cleanlinessScore >= 80) return 3
+  if (gamesDone >= 3) return 2
   if (gamesDone >= 1) return 1
   return 0
 }
 
-export function getMayorRank(totalStars) {
-  if (totalStars >= 20) return { title: 'Swachh Bharat Legend', icon: '👑' }
-  if (totalStars >= 13) return { title: 'State Swachh Hero', icon: '🏆' }
-  if (totalStars >= 7) return { title: 'City Commissioner', icon: '🎖️' }
-  if (totalStars >= 3) return { title: 'Ward Captain', icon: '⭐' }
+// Supports both active-city level (unblocked for 1-city registered players!) & totalStars.
+export function getMayorRank(input = 0) {
+  const {
+    level = 1,
+    cityStars = 0,
+    totalStars = typeof input === 'number' ? input : 0,
+  } = typeof input === 'object' && input !== null ? input : {}
+
+  if (level >= 41 || totalStars >= 20) return { title: 'Swachh Bharat Legend', icon: '👑' }
+  if (level >= 31 || totalStars >= 13) return { title: 'State Swachh Hero', icon: '🏆' }
+  if (level >= 21 || totalStars >= 7) return { title: 'City Commissioner', icon: '🎖️' }
+  if (level >= 10 || cityStars >= 2 || totalStars >= 3) return { title: 'Ward Captain', icon: '⭐' }
   return { title: 'Galli Volunteer', icon: '🧹' }
 }
 

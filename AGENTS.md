@@ -26,16 +26,11 @@ Act as a patient, step-by-step coding mentor. The developer is a beginner buildi
 
 ## Current Status & Resume Point
 - **Last Updated:** 2026-12-27
-- **Active Branch:** `main` (P0 Firebase security & concurrency sprint from `fix/firebase-p0-hardening` merged and pushed to `origin/main`; `.env.local` remains safely gitignored).
-- **Git State:** Clean on `main`; Vercel auto-deploys from `origin/main`.
+- **Active Branch:** `main` (P1 balance, `MayorRank`, Hurdle Bounties & reload persistence merged and pushed to `origin/main`; starting `feat/p2-arcade-juice-and-audio`).
+- **Git State:** Clean on `main`; Vercel auto-deploying P1.
 - **Live Cloud Infrastructure:**
-  - **Firebase Spark Plan project:** `swachh-bharat-quest` (`asia-south1` Mumbai, Auth `Email/Password` + `Anonymous`, `swachh-web`, `swachh-bharat-quest.vercel.app` Authorized Domain, hardened P0 `firestore.rules` published cleanly with 0 warnings/errors).
-  - **Vercel Production (`https://swachh-bharat-quest.vercel.app/`):** Auto-deploying `main` with `Live · Firebase`, hardened CSP headers, Firestore `runTransaction`, and `Login to Sync`.
-- **Verified (P0 Security & Concurrency Sprint):**
-  - `npm run build` passed (`110 modules`, `818ms`, main chunk `293.46 kB` / `92.18 kB` gzip).
-  - `slugifyCity()` / `buildCustomCity()` verified on Hindi `"जयपुर"` (`city-2226019910`), long names (`len: 40`), and `""`.
-  - Live `http://localhost:5173/` **5/5 PASS** (`0` console errors, `0/41` failed requests): Guest `Login to Sync (1)` → `@studio_qa_7394` login → Firestore `runTransaction` sync (`Jaipur` `500 → 1000` pts / `1 → 2` games, `@studio_qa_7394` `500 → 1000`) → Logout clears `pendingEvents` (`All Synced`).
+  - **Firebase Spark Plan project:** `swachh-bharat-quest` (`asia-south1` Mumbai, Auth `Email/Password` + `Anonymous`, `swachh-web`, `swachh-bharat-quest.vercel.app` Authorized Domain, hardened P0 `firestore.rules` published cleanly).
+  - **Vercel Production (`https://swachh-bharat-quest.vercel.app/`):** Auto-deploying `main` with `Live · Firebase`, CSP headers, Firestore `runTransaction`, smoothed `L1–L50` XP curve, single-city `MayorRank`, `+75 Bounty XP` hurdles, and reload persistence.
 - **Next Steps (from Virtual Studio Board):**
-  1. **P1 (Balance & Fairness):** Fix `MayorRank` cap (`3★` single-city limit), make auto-hurdles reward `+75 Bounty XP` (pause mid-game), smooth `L25–L50` XP curve, and persist/hydrate `cityStates`.
-  2. **P2 (Arcade Feel & WebGL Fixes):** Dispose Three.js geometries/materials/textures cleanly, fix `1.9:1` mobile canvas aspect ratio, upgrade `Gaadiwala Aaya!`, `Nala Safai Rush`, `Swachh Tamasha`, `Chappal & Challan`, and add procedural `soundEngine.js` desi foley.
-  3. **P3 (Growth & Docs):** Add `npm run validate:cities`, Player FAQ in `README.md`, and Hinglish Shehar-vs-Shehar viral sharing.
+  1. **P2 (Arcade Feel & WebGL Fixes):** Dispose Three.js geometries/materials/textures cleanly, fix `1.9:1` mobile canvas aspect ratio, upgrade `Gaadiwala Aaya!`, `Nala Safai Rush`, `Swachh Tamasha`, `Chappal & Challan`, `Galli Race 3D` minimap/stuns, and add procedural `soundEngine.js` desi foley.
+  2. **P3 (Growth & Docs):** Add `npm run validate:cities`, Player FAQ in `README.md`, and Hinglish Shehar-vs-Shehar viral sharing.

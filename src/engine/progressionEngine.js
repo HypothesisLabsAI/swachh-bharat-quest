@@ -116,11 +116,20 @@ export const DIRT_HURDLE_TEMPLATES = [
   },
 ]
 
-// Hard exponential XP requirement per level:
-// Level 1 -> 2: 88 XP | Level 10 -> 11: ~460 XP | Level 25 -> 26: ~1,570 XP | Level 49 -> 50: ~5,896 XP
+// Tuned exponential XP curve:
+// L1->2: 85 XP (snappy 1st game) | L5: ~470 XP | L10: ~1,660 XP | L50: ~42,000 XP (hard mastery, zero 400-game burnout!)
 export function getXpForNextLevel(level) {
   if (level >= MAX_CITY_LEVEL) return 0
-  return Math.round(65 + level * 22 + Math.pow(level, 2.08) * 1.45)
+  return Math.round(65 + level * 18 + Math.pow(level, 1.72) * 1.5)
+}
+
+export function getCumulativeXpForLevel(targetLevel = 1) {
+  const safe = Math.max(1, Math.min(MAX_CITY_LEVEL, Math.floor(targetLevel)))
+  let sum = 0
+  for (let lvl = 1; lvl < safe; lvl++) {
+    sum += getXpForNextLevel(lvl)
+  }
+  return sum
 }
 
 export function getTierForLevel(level) {
@@ -160,14 +169,11 @@ export function getLevelProgressFromXp(totalXp = 0) {
   }
 }
 
-// Approximate starter XP so clean cities (Indore 92) start higher than crisis cities (Kolkata 38).
+// Smooth starter XP curve so every city keeps its distinct head start in Starter Ward.
 export function getStarterXpForScore(cleanlinessScore = 50) {
   const normalized = Math.max(0, Math.min(100, cleanlinessScore))
-  if (normalized >= 90) return 1600 // ~L8 Awakening/Crisis edge — still 42 HARD levels to go!
-  if (normalized >= 75) return 900  // ~L6
-  if (normalized >= 60) return 450  // ~L4
-  if (normalized >= 45) return 180  // ~L2
-  return 0                          // L1 Crisis Zone
+  if (normalized <= 35) return 0
+  return Math.round(Math.pow(normalized / 10, 1.55) * 28)
 }
 
 // Initialize 6 zones with slight deterministic variation from the city's starter score.
@@ -255,7 +261,7 @@ export function spawnDirtHurdle(city) {
       ],
       stats: {
         ...city.stats,
-        cleanlinessScore: Math.max(15, city.stats.cleanlinessScore - 2),
+        cleanlinessScore: Math.max(15, city.stats.cleanlinessScore - 4),
       },
     },
     hurdle,

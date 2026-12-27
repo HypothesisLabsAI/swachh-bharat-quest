@@ -1,5 +1,5 @@
 import { MAX_CITY_LEVEL, getLevelProgressFromXp } from '../engine/progressionEngine'
-import { getMayorRank } from '../engine/cleanlinessEngine'
+import { getCityStars, getMayorRank } from '../engine/cleanlinessEngine'
 
 // Clean, focused top header — game-specific controls live inside each game!
 function GameHudBar({
@@ -12,8 +12,13 @@ function GameHudBar({
   onOpenAuth,
   onLogout,
 }) {
-  const rank = getMayorRank(totalStars)
   const prog = getLevelProgressFromXp(selectedCity?.totalXp || 0)
+  const selectedStars = getCityStars(selectedCity)
+  const rank = getMayorRank({
+    level: prog.level,
+    cityStars: selectedStars,
+    totalStars,
+  })
 
   return (
     <header className="sticky top-0 z-[500] border-b-[3px] border-ink bg-emerald-india text-white shadow-md">
