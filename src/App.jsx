@@ -7,6 +7,7 @@ import {
   applyLandmarkDefenseResult,
   applyNalaBlitzResult,
   applyTrafficPatrolResult,
+  buildCityShareText,
   clearSavedCityStates,
   createInitialCityStates,
   getCityStars,
@@ -19,10 +20,11 @@ import {
   MAX_CITY_LEVEL,
   addCityXp,
   applyZoneCleanup,
+  getCumulativeXpForLevel,
   getLevelProgressFromXp,
   spawnDirtHurdle,
 } from './engine/progressionEngine'
-import { getStoredSession, logoutUser } from './services/authService'
+import { getStoredSession, logoutUser, sanitizeText } from './services/authService'
 import {
   POPULAR_INDIAN_CITIES,
   buildCustomCity,
@@ -37,6 +39,7 @@ import {
 import {
   buildDefaultLeaderboard,
   flushMissionBatch,
+  rankLeaderboardEntries,
   resetLocalLeaderboard,
   subscribeToLeaderboard,
 } from './services/leaderboardService'
@@ -259,6 +262,10 @@ function App() {
     )
   }, [cityStates, activePlayableCityId])
 
+  const rankedCities = useMemo(
+    () => rankLeaderboardEntries(leaderboardEntries),
+    [leaderboardEntries],
+  )
   const liveCities = allBaseCities.map((city) => cityStates[city.id] || resetCityState(city))
   const selectedCity = cityStates[selectedCityId] || liveCities[0] || null
   const isVisitingOtherCity = Boolean(
@@ -499,15 +506,16 @@ function App() {
   }
 
   const handleKachraComplete = (cityId, result) => {
-    const earned = result.correctCount > 0
+    const scoreVal = result.score === undefined ? result.correctCount * 60 : result.score
+    const earned = result.correctCount > 0 && scoreVal > 0
     return finishGame(
       cityId,
       'colony',
       'kachra-gaadi',
       'kachra',
       earned ? 70 + result.correctCount * 30 : 0,
-      earned ? result.correctCount * 60 : 0,
-      result.correctCount === result.totalItems,
+      earned ? Math.max(30, scoreVal) : 0,
+      earned && result.correctCount === result.totalItems,
       (cur) => applyKachraGaadiResult(cur, result),
     )
   }
@@ -572,12 +580,21 @@ function App() {
         lng: catalogMatch?.lng ?? 79.0,
         landmark: catalogMatch?.landmark || `${boardEntry.name || cityId} Heritage Square`,
       })
-      previewCity.stats.cleanlinessScore = boardEntry.cleanlinessScore ?? previewCity.stats.cleanlinessScore
-      previewCity.level = boardEntry.level ?? previewCity.level
-      setCustomCities((prev) => (prev.some((c) => c.id === previewCity.id) ? prev : [...prev, previewCity]))
+      const basePreview = resetCityState(previewCity)
+      const targetLevel = Math.max(basePreview.level || 1, boardEntry.level || 1)
+      const hydratedPreview = {
+        ...basePreview,
+        level: targetLevel,
+        totalXp: Math.max(basePreview.totalXp || 0, getCumulativeXpForLevel(targetLevel)),
+        stats: {
+          ...basePreview.stats,
+          cleanlinessScore: boardEntry.cleanlinessScore ?? basePreview.stats.cleanlinessScore,
+        },
+      }
+      setCustomCities((prev) => (prev.some((c) => c.id === hydratedPreview.id) ? prev : [...prev, previewCity]))
       setCityStates((prev) => ({
         ...prev,
-        [previewCity.id]: prev[previewCity.id] || resetCityState(previewCity),
+        [hydratedPreview.id]: prev[hydratedPreview.id] || hydratedPreview,
       }))
     }
     setSelectedCityId(cityId)
@@ -588,16 +605,23 @@ function App() {
   }
 
   function buildShareText() {
-    const cityName = selectedCity?.name || 'India'
-    const lvl = selectedCity?.level || 1
-    const score = selectedCity?.stats?.cleanlinessScore ?? 0
-    return `Mera Shehar (${cityName}) Level ${lvl}/${MAX_CITY_LEVEL} (${score}% Clean) on Swachh Bharat Quest! 🇮🇳 Galli Race 3D & Chappal & Challan khel ke mera score tod ke dikhao!`
+    const prog = getLevelProgressFromXp(selectedCity?.totalXp || 0)
+    return buildCityShareText({
+      cityId: selectedCity?.id || 'jaipur',
+      cityName: sanitizeText(selectedCity?.name || 'India', 32),
+      level: Math.max(selectedCity?.level || 1, prog.level),
+      maxLevel: MAX_CITY_LEVEL,
+      cleanlinessScore: selectedCity?.stats?.cleanlinessScore ?? 0,
+      userId: sessionUser?.userId || '',
+      rankedCities,
+    })
   }
 
   function handleShareWhatsApp() {
     playClick()
+    const shareUrl = window.location.origin
     window.open(
-      `https://wa.me/?text=${encodeURIComponent(buildShareText() + ' ' + window.location.href)}`,
+      `https://wa.me/?text=${encodeURIComponent(`${buildShareText()} ${shareUrl}`)}`,
       '_blank',
       'noopener,noreferrer',
     )
@@ -605,17 +629,25 @@ function App() {
 
   function handleShareX() {
     playClick()
+    const shareUrl = window.location.origin
     window.open(
-      `https://twitter.com/intent/tweet?text=${encodeURIComponent(buildShareText())}&url=${encodeURIComponent(window.location.href)}`,
+      `https://twitter.com/intent/tweet?text=${encodeURIComponent(buildShareText())}&url=${encodeURIComponent(shareUrl)}`,
       '_blank',
       'noopener,noreferrer',
     )
   }
 
-  function handleCopyShare() {
+  async function handleCopyShare() {
     playClick()
-    navigator.clipboard?.writeText(`${buildShareText()} ${window.location.href}`).catch(() => {})
-    spawnPopup('Share link copied! 📋', 'horn', '26%')
+    const shareUrl = window.location.origin
+    const text = `${buildShareText()} ${shareUrl}`
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable')
+      await navigator.clipboard.writeText(text)
+      spawnPopup('Share link copied! 📋', 'horn', '26%')
+    } catch {
+      spawnPopup('Copy blocked — use WhatsApp or Share X!', 'bad', '26%')
+    }
   }
 
   async function handleSyncBatch() {
@@ -696,7 +728,7 @@ function App() {
         {selectedCity && (
           <section className="overflow-hidden rounded-3xl border-[3px] border-ink bg-white shadow-[6px_6px_0_#1F2A24]">
             <div className="flex items-center justify-between gap-2 border-b-[3px] border-ink bg-ink px-3 py-2">
-              <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0">
+              <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5">
                 {ARCADE_MODES.map((mode) => {
                   const isActive = activeGame === mode.id
                   const isLocked = isVisitingOtherCity && mode.id !== 'hub'
@@ -705,7 +737,7 @@ function App() {
                       key={mode.id}
                       type="button"
                       onClick={() => handleSelectGameTab(mode.id)}
-                      className={`shrink-0 whitespace-nowrap rounded-xl border-2 px-3 py-1.5 text-[11px] font-black transition-all ${
+                      className={`shrink-0 whitespace-nowrap rounded-xl border-2 px-2.5 py-1.5 text-[11px] font-black transition-all ${
                         isLocked
                           ? 'cursor-not-allowed border-white/10 bg-white/5 text-cream/40'
                           : isActive

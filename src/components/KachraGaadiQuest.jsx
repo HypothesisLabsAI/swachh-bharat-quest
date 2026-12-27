@@ -34,10 +34,11 @@ const BINS = [
   },
 ]
 
-function makeFallingBag(idCounter, laneHint = null) {
+function makeFallingBag(idCounter, laneHint = null, excludeLane = null) {
   const tpl = KACHRA_GAADI_ITEMS[Math.floor(Math.random() * KACHRA_GAADI_ITEMS.length)]
-  const lanes = [18, 50, 82]
-  const lane = laneHint ?? lanes[Math.floor(Math.random() * lanes.length)]
+  const allLanes = [18, 50, 82]
+  const pool = excludeLane ? allLanes.filter((l) => l !== excludeLane) : allLanes
+  const lane = laneHint ?? pool[Math.floor(Math.random() * pool.length)]
   return {
     uid: `bag-${idCounter}`,
     ...tpl,
@@ -56,6 +57,7 @@ function KachraGaadiQuest({ city, onComplete, onMiss }) {
   const [combo, setCombo] = useState(1)
   const [score, setScore] = useState(0)
   const [truckPct, setTruckPct] = useState(50)
+  const [spillFlash, setSpillFlash] = useState(false)
   const [feedback, setFeedback] = useState(null)
 
   const stateRef = useRef({
@@ -104,9 +106,11 @@ function KachraGaadiQuest({ city, onComplete, onMiss }) {
     if (s.phase !== 'playing') return
     s.phase = 'done'
     setPhase('done')
-    if (s.correctCount >= 6) playDholCelebration()
+    if (s.correctCount >= 6 && s.score > 0) playDholCelebration()
     cbRef.current?.(city.id, {
       correctCount: s.correctCount,
+      misses: s.misses,
+      score: s.score,
       totalItems: Math.max(6, s.correctCount + s.misses),
     })
   }
@@ -190,17 +194,21 @@ function KachraGaadiQuest({ city, onComplete, onMiss }) {
       if (dropped) {
         s.misses += 1
         s.combo = 1
+        s.score = Math.max(0, s.score - 15)
         playFail()
         setMisses(s.misses)
         setCombo(1)
-        setFeedback({ isRight: false, message: `Dropped ${dropped.name}! Tap faster before it hits the road!` })
+        setScore(s.score)
+        setSpillFlash(true)
+        setTimeout(() => setSpillFlash(false), 450)
+        setFeedback({ isRight: false, message: `SPILL! Dropped ${dropped.name} (-15 pts)! Steer with 1/2/3!` })
       }
 
-      // Keep 1-2 bags falling at a lively arcade pace
+      // Keep 1-2 bags falling in non-overlapping lanes at a lively arcade pace
       const spawnCadence = Math.max(1.05, 1.8 - s.correctCount * 0.04)
       if (nextBags.length === 0 || (nextBags.length < 2 && s.spawnElapsed >= spawnCadence)) {
         s.spawnElapsed = 0
-        nextBags.push(makeFallingBag(s.nextBagId++))
+        nextBags.push(makeFallingBag(s.nextBagId++, null, nextBags[0]?.xPct ?? null))
       }
 
       s.bags = nextBags
@@ -300,8 +308,13 @@ function KachraGaadiQuest({ city, onComplete, onMiss }) {
               )
             })}
 
-            {/* Road strip + Animated Kachra Gaadi hopper */}
-            <div className="absolute inset-x-0 bottom-0 h-8 border-t-2 border-ink bg-slate-700" />
+            {/* Road strip + Spill flash + Animated Kachra Gaadi hopper */}
+            <div className={`absolute inset-x-0 bottom-0 h-8 border-t-2 border-ink transition-colors ${spillFlash ? 'bg-red-600' : 'bg-slate-700'}`} />
+            {spillFlash && (
+              <span className="pointer-events-none absolute right-3 bottom-1.5 rounded bg-red-600 px-2 py-0.5 text-[10px] font-black text-white">
+                💥 SPILL -15
+              </span>
+            )}
             <div
               style={{ left: `${truckPct}%` }}
               className="pointer-events-none absolute bottom-1.5 -translate-x-1/2 transition-all duration-150"
@@ -343,14 +356,14 @@ function KachraGaadiQuest({ city, onComplete, onMiss }) {
       {phase === 'done' && (
         <div className="mx-auto max-w-md text-center">
           <span className="inline-block -skew-x-6 rounded-lg border-2 border-ink bg-saffron px-4 py-1 text-xs font-black uppercase text-ink">
-            {correctCount > 0 ? 'Morning Shift Complete!' : '0 Bags Sorted — Try Again!'}
+            {correctCount > 0 && score > 0 ? 'Morning Shift Complete!' : 'Too Many Spills — Try Again!'}
           </span>
           <h3 className="mt-3 text-3xl font-black text-emerald-india">
             {correctCount} Sorted · {score} pts!
           </h3>
           <p className="mt-2 text-sm font-semibold text-ink/80">
-            {correctCount === 0
-              ? 'No points scored yet — 0 XP earned. Give it another shot!'
+            {correctCount === 0 || score === 0
+              ? `Sorted ${correctCount} with ${misses} spills (0 pts) — steer across 1/2/3 to earn XP!`
               : city.lastDecision?.type === 'kachra-gaadi'
                 ? city.lastDecision.outcome
                 : 'XP and Colony Cleanliness updated live!'}

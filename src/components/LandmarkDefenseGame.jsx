@@ -169,7 +169,7 @@ function LandmarkDefenseGame({ city, onComplete }) {
           en.x += Math.sin(now * 0.004 + en.wobble) * 28 * dt
           if (en.y > H - 72) {
             s.enemies.splice(i, 1)
-            s.shields -= 1
+            s.shields = Math.max(0, s.shields - 1)
             s.combo = 1
             s.shake = 0.6
             s.popups.push({ x: en.x, y: H - 90, text: '🛡️ HIT!', color: '#ef4444', life: 0.9 })

@@ -350,8 +350,9 @@ function SwachhKaleshGame({ city, onComplete }) {
     setResult(null)
     setEventToast(null)
     setCountdownText('3')
-    setPhase('countdown')
+    controlRef.current.phase = 'countdown'
     controlRef.current.restartRequested = true
+    setPhase('countdown')
   }
 
   function triggerTouch(key, active) {
@@ -1184,6 +1185,7 @@ function SwachhKaleshGame({ city, onComplete }) {
       sharedProjMat.dispose()
       disposeThreeTree(scene)
       renderer.dispose()
+      renderer.domElement.remove()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [city.id])

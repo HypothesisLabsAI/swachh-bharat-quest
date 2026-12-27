@@ -59,12 +59,14 @@ Use this exact **budget-free** starter city schema (lowercase filename matching 
 
 ### 3. Test Locally
 ```bash
+npm run validate:cities
 npm run dev
 ```
 Check on `http://localhost:5173`:
-1. Your new city marker appears at the right location on the **India Map**.
-2. Clicking it loads its unique **Mera Shehar 3D** hub, **Galli Race 3D** theme, and landmark inside **Chappal & Challan**.
-3. It appears inside **Register → Home City Search** and **City Rankings**.
+1. `npm run validate:cities` prints `[PASS]` for your new city JSON (zero schema/coordinate errors).
+2. Your new city marker appears at the right location on the **India Map**.
+3. Clicking it loads its unique **Mera Shehar 3D** hub, **Galli Race 3D** theme, and landmark inside **Chappal & Challan**.
+4. It appears inside **Register → Home City Search** and **City Rankings**.
 
 Verify the production build passes:
 ```bash
@@ -82,6 +84,7 @@ git push -u origin feat/city-<your-city>
 
 ## Pull Request Checklist
 - [ ] File is placed in `src/data/cities/<city>.json` (valid JSON, no trailing commas).
+- [ ] `npm run validate:cities` passes with `0` errors.
 - [ ] Uses the clean budget-free schema (no `budgetLakhs`/`costLakhs`/`dilemmas`).
 - [ ] All score fields are integers between `0` and `100`.
 - [ ] Coordinates are `[latitude, longitude]` (not swapped).

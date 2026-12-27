@@ -23,18 +23,18 @@ function NalaBlitzQuest({ city, onComplete }) {
 
   useEffect(() => {
     if (phase !== 'playing') return undefined
-
+    let remaining = ROUND_SECONDS
     const tick = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev <= 0.5) return 0
-        return Number((prev - 0.5).toFixed(1))
-      })
-      setDrains((prev) =>
-        prev.map((d) => ({
-          ...d,
-          blockage: Math.min(100, d.blockage + (2 + Math.floor(Math.random() * 5))),
-        })),
-      )
+      remaining = remaining <= 0.5 ? 0 : Number((remaining - 0.5).toFixed(1))
+      setTimeLeft(remaining)
+      if (remaining > 0) {
+        setDrains((dPrev) =>
+          dPrev.map((d) => ({
+            ...d,
+            blockage: Math.min(100, d.blockage + (2 + Math.floor(Math.random() * 5))),
+          })),
+        )
+      }
     }, 500)
 
     return () => clearInterval(tick)

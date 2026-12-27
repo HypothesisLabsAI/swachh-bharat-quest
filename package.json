@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "validate:cities": "node scripts/validateCities.mjs"
   },
   "dependencies": {
     "firebase": "^13.5.1",

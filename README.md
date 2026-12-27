@@ -19,10 +19,10 @@ An open-source Indian civic-arcade web game built around real **Swachh Surveksha
 | `🏙️` | **Mera Shehar 3D** | Explore a procedurally generated animated 3D city that visibly clears smog, trash piles, and murky water across **50 levels**. Click glowing beacons to launch games! |
 | `🏎️` | **Galli Race 3D** | Three.js 3D street-chaos race (`Day/Night`, metro train, glowing desi shops). Dodge **VIP cows** (`H` horn), grab **Garam Chai** turbo, avoid **Nimbu Mirchi** & **Pichkari Splat** traps, and throw **₹500 E-Challans** (`Space`)! |
 | `🚦` | **Batti Tod Mat** | Stop before the zebra line on **RED**, drive on **GREEN**, yield to cows & pedestrians, and click wrong-side scooters & window-litterers to issue challans. |
-| `🩴` | **Chappal & Challan** | Aim-and-shoot water cannon defense protecting your city's heritage landmark from incoming plastic bags & litter-bugs. |
-| `🚛` | **Gaadiwala Aaya!** | Timed 6-bag waste segregation rush (**Wet / Dry / Hazardous**) with combo streaks. |
-| `🌊` | **Nala Safai Rush** | Real-time 20-second monsoon surge blitz—rapidly blast all 4 storm drains below `40%` blockage before peak rain hits! |
-| `🎤` | **Swachh Tamasha** | Rapid-fire 25-second **Swachh Survekshan** civic scenario challenge. |
+| `🩴` | **Chappal & Challan** | Aim-and-shoot flying chappals & water cannons protecting city-distinct heritage landmarks (`CHALLAN ₹500!` combos up to `x8`). |
+| `🚛` | **Gaadiwala Aaya!** | Steer the rolling Kachra Gaadi (Keys `1/2/3` or touch bins) to catch & sort falling Wet, Dry, and Hazardous bags before they hit the street! |
+| `🌊` | **Nala Safai Rush** | Real-time 20-second monsoon surge blitz—rapidly blast all 4 storm drains past the `40%` dashed clear line before peak rain hits! |
+| `🎤` | **Swachh Tamasha** | Rapid-fire 30-second **Swachh Survekshan** Nukkad Show with 3 realistic Hinglish options & live host punchlines! |
 
 ---
 
@@ -30,14 +30,14 @@ An open-source Indian civic-arcade web game built around real **Swachh Surveksha
 
 - **Register With Any Indian City:** Search from the built-in catalog or **OpenStreetMap Nominatim** (policy-compliant submit-only + caching) right inside **Register**. Your city's 3D hub, 6 games, map pin, and leaderboard entry are created automatically!
 - **Strict One-City Membership Lock:** You can **view** any other city's stats, map, and 3D hub, **but can only play & rank for your own registered Home City** (enforced in UI, engine, leaderboard sync, and `firestore.rules`).
-- **50 Hard Levels & Auto Dirt Hurdles:** Exponential XP curve (`L1→L2: 88 XP` up to `L49→L50: 5,896 XP`) with automatic hurdles (*Monsoon Surge*, *Festival Eve Litter*, *Midnight Illegal Dumper*, *Rush-Hour Chaos*) firing every `45s` and after completed games.
+- **50 Hard Levels & Auto Dirt Hurdles:** Tuned exponential XP curve (`L1→L2: 85 XP` up to `L49→L50: 2,158 XP`, ~`47,667` total XP) with automatic hurdles (*Monsoon Surge*, *Festival Eve Litter*, *Midnight Illegal Dumper*, *Rush-Hour Chaos*) firing every `45s` while in `Mera Shehar 3D` and every 3rd non-perfect game. Clearing a red hurdle grants **`+75 Bounty XP` + `100 Citizen Pts`**!
 - **In-Game `How to Play` Help:** Tailored goals, controls, and tips inside the Arcade Window for every game.
-- **Desi Web Audio SFX:** Zero-dependency synthesized *Gaadiwala* chime, Indian double-honk, rising combo dings, splashes, and celebratory *dhol* beats with a clean mute toggle.
+- **Desi Web Audio Foley:** Zero-dependency noise-filtered synthesized *Gaadiwala* chime, Indian double-honk, VIP cow *"MOOO!"*, Garam Chai turbo whistle, rubber-stamp thuds, splashes, and celebratory *dhol* beats with a clean mute toggle.
 - **Dual Leaderboards:**
   - **`🏙️ City Rankings`** — combines Cleanliness (`L1–L50`) + total Citizen Points.
   - **`👤 Top Citizens`** — individual **`@user_id`** rankings with per-game filter chips!
-- **Security-First Auth:** Official **Firebase Auth** (salted scrypt) when `.env.local` keys are set, plus browser **Web Crypto PBKDF2-SHA256 (`120,000` rounds) + random 16-byte salt + constant-time compare + 5-try/30s lockout** in local preview mode. Zero plaintext passwords anywhere!
-- **Optimized Bundle:** Code-split vendor chunks (`three`, `firebase`, `leaflet`) + `React.lazy()` per game (~`284 kB` main JS chunk).
+- **Security-First Auth:** Official **Firebase Auth** (salted scrypt) when `.env.local` keys are set, atomic batch username/profile creation, hardened per-city/per-user `firestore.rules`, plus browser **Web Crypto PBKDF2-SHA256 (`120,000` rounds) + random 16-byte salt + constant-time compare + 5-try/30s lockout** in local preview mode.
+- **Optimized Bundle:** Code-split vendor chunks (`three`, `firebase`, `leaflet`) + `React.lazy()` across all 7 arcade views (`Mera Shehar 3D` + 6 mini-games; ~`297 kB` main JS chunk).
 
 ---
 
@@ -65,10 +65,28 @@ Open `http://localhost:5173`. Everything runs right away in **Local Preview** mo
 
 ### Scripts
 ```bash
-npm run dev      # Start local dev server
-npm run build    # Build optimized production bundle into dist/
-npm run preview  # Preview dist/ locally
+npm run dev              # Start local dev server
+npm run build            # Build optimized production bundle into dist/
+npm run preview          # Preview dist/ locally
+npm run validate:cities  # Validate all src/data/cities/*.json files before PRs
 ```
+
+---
+
+## Player FAQ & Troubleshooting
+
+- **Why are the 6 game tabs locked (`🔒`) when I click another city?**
+  That's the intentional **One-City Membership Lock**. You can inspect any Indian city's map stats and **Mera Shehar 3D** hub, but can only play & earn points for your own registered Home City. Click **`Back to {Home City} →`** to play again.
+- **Why does the leaderboard show `⚠️ Browser-Only Local Preview` instead of `Live · Firebase`?**
+  When `.env.local` (or Vercel Env Vars) has no Firebase keys, the app runs safely offline in `localStorage` preview mode. Add your free Spark Plan keys in `.env.local` and restart Vite to enable live India-wide rankings.
+- **My hometown didn't show up immediately while typing in Register → Search. Why?**
+  Type at least 2 letters and press **Search** (explicit submit only — no instant autocomplete, respecting OpenStreetMap Nominatim's `1 req/sec` policy). If Nominatim is busy, wait 1–2 seconds and press Search again.
+- **Why am I locked out of Login for 30 seconds?**
+  After **5 wrong password attempts**, login locks for `30s` to stop brute-force guessing. Wait for the cooldown timer and sign in with your lowercase `user_id` (without `@`).
+- **Why can't I hear sound effects?**
+  Make sure the top-bar button says **`🔊 Sound`** (not `🔇 Muted`), and click/tap once inside the page so your browser unlocks Web Audio playback.
+- **Why do `Mera Shehar 3D` or `Galli Race 3D` show a fallback message?**
+  Both 3D views require **WebGL**. Enable hardware acceleration in Chrome/Edge/Firefox or play the 5 fast HTML5 Canvas & arcade modes anytime.
 
 ---
 

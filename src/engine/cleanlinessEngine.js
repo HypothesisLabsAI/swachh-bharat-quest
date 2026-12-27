@@ -289,15 +289,19 @@ export function applyLandmarkDefenseResult(
 
 export function applyKachraGaadiResult(
   city,
-  { correctCount = 0, totalItems = 6 },
+  { correctCount = 0, misses = 0, score = null, totalItems = 6 },
 ) {
-  if (correctCount <= 0) {
+  const effectiveScore = score === null ? correctCount * 30 : score
+  if (correctCount <= 0 || effectiveScore <= 0) {
     return {
       ...city,
       lastDecision: {
         type: 'kachra-gaadi',
         dilemmaTitle: 'Gaadiwala Aaya!',
-        outcome: '0 bags sorted right — try again to earn Wet/Dry/Hazardous XP!',
+        outcome:
+          misses > 0
+            ? `Sorted ${correctCount} with ${misses} spills (0 pts) — steer across 1/2/3 to earn XP!`
+            : '0 bags sorted right — try again to earn Wet/Dry/Hazardous XP!',
         deltas: {},
       },
     }
@@ -474,4 +478,40 @@ const DESI_QUIPS = {
 export function getRandomDesiQuip(kind = 'dilemma') {
   const pool = DESI_QUIPS[kind] || DESI_QUIPS.dilemma
   return pool[Math.floor(Math.random() * pool.length)]
+}
+
+// Build dynamic Hinglish City-vs-City viral share copy (capped <= 240 chars for X/WhatsApp).
+export function buildCityShareText({
+  cityId = 'jaipur',
+  cityName = 'India',
+  level = 1,
+  maxLevel = 50,
+  cleanlinessScore = 0,
+  userId = '',
+  rankedCities = [],
+} = {}) {
+  const cleanName = String(cityName || 'India').replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, 32) || 'India'
+  const rankIdx = rankedCities.findIndex((c) => c.id === cityId)
+  const rankTag = rankIdx >= 0 ? `#${rankIdx + 1}` : ''
+
+  let rivalHook = 'Galli Race 3D & Chappal & Challan khel ke score tod ke dikhao!'
+  if (rankIdx > 0) {
+    const ahead = String(rankedCities[rankIdx - 1]?.name || '').replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, 28)
+    if (ahead) {
+      rivalHook = `Agla target: #${rankIdx} ${ahead} — humse aage nikal ke dikhao!`
+    }
+  } else if (rankIdx === 0 && rankedCities[1]) {
+    const runnerUp = String(rankedCities[1]?.name || '').replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, 28)
+    if (runnerUp) {
+      rivalHook = `#1 pe kabza hai — ${runnerUp} wale pakad ke dikhao!`
+    }
+  }
+
+  const cleanUser = String(userId || '').replace(/[^a-z0-9_]/gi, '').slice(0, 20)
+  const intro = cleanUser
+    ? `Main @${cleanUser} apne shehar ${cleanName}${rankTag ? ` (${rankTag})` : ''} ko L${level}/${maxLevel} (${cleanlinessScore}% Clean) pe le aaya`
+    : `Mera Shehar ${cleanName}${rankTag ? ` (${rankTag})` : ''} hai L${level}/${maxLevel} (${cleanlinessScore}% Clean)`
+
+  const full = `${intro} on Swachh Bharat Quest! 🇮🇳 ${rivalHook}`
+  return full.length > 240 ? `${full.slice(0, 237)}...` : full
 }

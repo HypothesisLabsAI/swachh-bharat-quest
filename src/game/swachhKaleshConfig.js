@@ -103,7 +103,7 @@ export function getCityTheme(cityId = '') {
   const roadNames = ['SWACHH MARG', 'HERITAGE LOOP', 'GANDHI ROAD', 'STATION AVENUE', 'LAKE CORRIDOR']
   return {
     ...picked,
-    roadLabel: roadNames[(hash >> 3) % roadNames.length],
+    roadLabel: roadNames[(hash >>> 3) % roadNames.length],
   }
 }
 

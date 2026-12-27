@@ -335,6 +335,7 @@ function CityHub3D({ city, onEnterZone }) {
       resizeObserver.disconnect()
       disposeThreeTree(scene)
       renderer.dispose()
+      renderer.domElement.remove()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [city?.id, cleanBucket, hurdleKey])
