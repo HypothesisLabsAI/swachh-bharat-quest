@@ -125,3 +125,21 @@ export const KALESH_PICKUP_LEGEND = [
   { id: 'nimbu', icon: '🍋', label: 'Nimbu Mirchi', effect: 'TRAP: Inverts Steer!', ring: 'red' },
   { id: 'pichkari', icon: '🫗', label: 'Pichkari Splat', effect: 'TRAP: Splashes Screen!', ring: 'red' },
 ]
+
+// Shared Three.js disposal helper — frees GPU geometries, materials & CanvasTextures cleanly.
+export function disposeThreeTree(root) {
+  if (!root) return
+  root.traverse((obj) => {
+    if (obj.geometry) {
+      obj.geometry.dispose()
+    }
+    if (obj.material) {
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material]
+      for (const m of mats) {
+        if (m.map) m.map.dispose()
+        if (m.emissiveMap) m.emissiveMap.dispose()
+        m.dispose()
+      }
+    }
+  })
+}

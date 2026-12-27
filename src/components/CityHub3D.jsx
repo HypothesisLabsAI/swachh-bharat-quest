@@ -1,8 +1,70 @@
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { CITY_ZONES, MAX_CITY_LEVEL, getLevelProgressFromXp } from '../engine/progressionEngine'
-import { getCityTheme } from '../game/swachhKaleshConfig'
+import { disposeThreeTree, getCityTheme } from '../game/swachhKaleshConfig'
 import { hashString } from '../services/citySearchService'
+
+// Build a city-distinct 3D landmark silhouette (Hawa Mahal, Howrah Span, Ghat Spire, Houseboat, etc.).
+function buildCityMonument(cityId, baseColor, trimColor) {
+  const group = new THREE.Group()
+  const baseMat = new THREE.MeshStandardMaterial({ color: baseColor, roughness: 0.55 })
+  const trimMat = new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.35 })
+
+  if (cityId === 'jaipur') {
+    // Stepped Pink Hawa Mahal palace wall + gold jharokha crown!
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(6.4, 3.6, 2.2), baseMat)
+    wall.position.y = 1.8
+    const upper = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.8, 1.8), baseMat)
+    upper.position.y = 4.4
+    const crown = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.9, 1.5), trimMat)
+    crown.position.y = 5.7
+    group.add(wall, upper, crown)
+  } else if (cityId === 'kolkata') {
+    // Iconic Twin-Tower Bridge Gate spanning above the river!
+    const pylonL = new THREE.Mesh(new THREE.BoxGeometry(1.1, 5.2, 1.1), baseMat)
+    pylonL.position.set(-2.8, 2.6, 0)
+    const pylonR = new THREE.Mesh(new THREE.BoxGeometry(1.1, 5.2, 1.1), baseMat)
+    pylonR.position.set(2.8, 2.6, 0)
+    const span = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.9, 1.4), trimMat)
+    span.position.set(0, 4.4, 0)
+    const arch = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.2, 0.6), baseMat)
+    arch.position.set(0, 5.3, 0)
+    group.add(pylonL, pylonR, span, arch)
+  } else if (cityId === 'varanasi') {
+    // Tiered Ghat Steps + Temple Shikhara Spire!
+    const ghat1 = new THREE.Mesh(new THREE.BoxGeometry(6.2, 1.0, 6.2), baseMat)
+    ghat1.position.y = 0.5
+    const ghat2 = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.4, 4.2), baseMat)
+    ghat2.position.y = 1.7
+    const shikhara = new THREE.Mesh(new THREE.ConeGeometry(1.6, 3.6, 6), trimMat)
+    shikhara.position.y = 4.2
+    group.add(ghat1, ghat2, shikhara)
+  } else if (cityId === 'kochi') {
+    // Kerala Backwater Heritage Pavilion + arched Kettuvallam canopy!
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(6.0, 1.4, 4.6), baseMat)
+    deck.position.y = 0.7
+    const archRoof = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.9, 1.9, 5.4, 12, 1, false, 0, Math.PI),
+      trimMat,
+    )
+    archRoof.rotation.z = Math.PI / 2
+    archRoof.rotation.y = Math.PI / 2
+    archRoof.position.y = 1.8
+    group.add(deck, archRoof)
+  } else {
+    const monBase = new THREE.Mesh(new THREE.BoxGeometry(5.5, 2.8, 5.5), baseMat)
+    monBase.position.y = 1.4
+    const monDome = new THREE.Mesh(
+      new THREE.SphereGeometry(2.1, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2),
+      trimMat,
+    )
+    monDome.position.y = 2.8
+    group.add(monBase, monDome)
+  }
+
+  group.position.set(0, 0, -1)
+  return group
+}
 
 // Positions of the 6 clickable zones in our miniature 3D city diorama.
 const ZONE_POSITIONS = [
@@ -102,21 +164,12 @@ function CityHub3D({ city, onEnterZone }) {
     river.position.set(0, 0.04, 13.5)
     scene.add(river)
 
-    // Central Landmark monument!
+    // Central City-Signature Landmark Monument!
     const monumentColor = new THREE.Color(0x78716c).lerp(new THREE.Color(theme.accentColor), cleanRatio)
-    const monBase = new THREE.Mesh(
-      new THREE.BoxGeometry(5.5, 2.8, 5.5),
-      new THREE.MeshStandardMaterial({ color: monumentColor, roughness: 0.55 }),
-    )
-    monBase.position.set(0, 1.4, -1)
-    const monDome = new THREE.Mesh(
-      new THREE.SphereGeometry(2.1, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2),
-      new THREE.MeshStandardMaterial({ color: theme.truckTrim, roughness: 0.35 }),
-    )
-    monDome.position.set(0, 2.8, -1)
-    scene.add(monBase, monDome)
+    scene.add(buildCityMonument(city.id, monumentColor.getHex(), theme.truckTrim))
 
-    // Procedural city buildings uniquely seeded by city name!
+    // Shared building & nature geometries (reused cleanly + disposed together on cleanup!)
+    const unitCubeGeo = new THREE.BoxGeometry(1, 1, 1)
     for (let i = 0; i < 20; i++) {
       const ang = (i / 20) * Math.PI * 2 + (seed % 7) * 0.2
       const rad = 7 + ((i * 3 + seed) % 9)
@@ -126,38 +179,43 @@ function CityHub3D({ city, onEnterZone }) {
       const bh = 2.5 + ((seed + i * 11) % 7)
       const col = theme.buildingColors[(seed + i) % theme.buildingColors.length]
       const b = new THREE.Mesh(
-        new THREE.BoxGeometry(2.4, bh, 2.4),
+        unitCubeGeo,
         new THREE.MeshStandardMaterial({ color: col, roughness: 0.65 }),
       )
+      b.scale.set(2.4, bh, 2.4)
       b.position.set(bx, bh / 2, bz)
       scene.add(b)
     }
 
-    // Trees grow more abundant as cleanliness increases!
+    // Trees grow more abundant as cleanliness increases (shared geometries!)
     const treeCount = Math.round(6 + cleanRatio * 20)
+    const trunkGeo = new THREE.CylinderGeometry(0.18, 0.22, 1.3, 6)
+    const crownGeo = new THREE.DodecahedronGeometry(0.95, 0)
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f })
     const leafMat = new THREE.MeshStandardMaterial({ color: theme.treeColor })
     for (let i = 0; i < treeCount; i++) {
       const tx = -15 + ((seed * 13 + i * 17) % 30)
       const tz = -13 + ((seed * 7 + i * 23) % 21)
       if (Math.abs(tx) < 3 || Math.abs(tz - 2) < 2.8) continue
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 1.3, 6), trunkMat)
+      const trunk = new THREE.Mesh(trunkGeo, trunkMat)
       trunk.position.set(tx, 0.65, tz)
-      const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95, 0), leafMat)
+      const crown = new THREE.Mesh(crownGeo, leafMat)
       crown.position.set(tx, 1.9, tz)
       scene.add(trunk, crown)
     }
 
     // Visible garbage piles shrink & disappear as cleanliness rises!
     const trashCount = Math.round((1 - cleanRatio) * 26)
-    const trashColors = [0x44403c, 0x78350f, 0xdc2626, 0x7c2d12]
+    const trashGeo = new THREE.DodecahedronGeometry(0.6, 0)
+    const trashMats = [0x44403c, 0x78350f, 0xdc2626, 0x7c2d12].map(
+      (c) => new THREE.MeshStandardMaterial({ color: c }),
+    )
     for (let i = 0; i < trashCount; i++) {
       const gx = -14 + ((seed * 19 + i * 29) % 28)
       const gz = -11 + ((seed * 11 + i * 13) % 22)
-      const pile = new THREE.Mesh(
-        new THREE.DodecahedronGeometry(0.55 + (i % 3) * 0.22, 0),
-        new THREE.MeshStandardMaterial({ color: trashColors[i % trashColors.length] }),
-      )
+      const pile = new THREE.Mesh(trashGeo, trashMats[i % trashMats.length])
+      const sc = 0.8 + (i % 3) * 0.3
+      pile.scale.set(sc, sc, sc)
       pile.position.set(gx, 0.35, gz)
       scene.add(pile)
     }
@@ -275,6 +333,7 @@ function CityHub3D({ city, onEnterZone }) {
       cancelAnimationFrame(rafId)
       renderer.domElement.removeEventListener('click', handleClick)
       resizeObserver.disconnect()
+      disposeThreeTree(scene)
       renderer.dispose()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

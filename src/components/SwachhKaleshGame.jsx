@@ -7,16 +7,19 @@ import {
   LANE_WIDTH,
   RACE_LENGTH_METERS,
   ROAD_WIDTH,
+  disposeThreeTree,
   getCityTheme,
 } from '../game/swachhKaleshConfig'
 import {
   playChallanStamp,
   playClick,
+  playCowMoo,
   playDholCelebration,
   playFail,
   playGaadiChime,
   playHorn,
   playSuccess,
+  playTurboWhistle,
 } from '../services/soundEngine'
 
 // Create a crisp canvas texture for desi shop signs & the highway gantry.
@@ -588,13 +591,27 @@ function SwachhKaleshGame({ city, onComplete }) {
     const projectiles = []
 
     function clearEntities() {
-      pickups.forEach((p) => scene.remove(p.mesh.group))
-      obstacles.forEach((o) => scene.remove(o.mesh))
+      pickups.forEach((p) => {
+        scene.remove(p.mesh.group)
+        disposeThreeTree(p.mesh.group)
+      })
+      obstacles.forEach((o) => {
+        scene.remove(o.mesh)
+        disposeThreeTree(o.mesh)
+      })
       projectiles.forEach((pr) => scene.remove(pr.mesh))
       pickups.length = 0
       obstacles.length = 0
       projectiles.length = 0
     }
+
+    // Shared projectile geometry & material (reused every shot — zero GPU leak!)
+    const sharedProjGeo = new THREE.BoxGeometry(0.75, 0.28, 1.55)
+    const sharedProjMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0ea5e9,
+      emissiveIntensity: 1.3,
+    })
 
     function populateCourse() {
       clearEntities()
@@ -712,8 +729,17 @@ function SwachhKaleshGame({ city, onComplete }) {
       if (k === 'shift') inputRef.current.drift = false
     }
 
+    function onBlur() {
+      inputRef.current.left = false
+      inputRef.current.right = false
+      inputRef.current.up = false
+      inputRef.current.down = false
+      inputRef.current.drift = false
+    }
+
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('keyup', onKeyUp)
+    window.addEventListener('blur', onBlur)
 
     // Keep renderer matched to container size
     const resizeObserver = new ResizeObserver(() => {
@@ -776,6 +802,15 @@ function SwachhKaleshGame({ city, onComplete }) {
         ctx.fill()
       }
 
+      // Nearby traffic Auto-Rickshaws & VIP Road Cows
+      for (const obs of obstacles) {
+        if (obs.hit || obs.clearedByHorn) continue
+        const odz = obs.z - sim.pz
+        if (odz > 25 || odz < -180) continue
+        ctx.fillStyle = obs.kind === 'cow' ? '#f8fafc' : '#facc15'
+        ctx.fillRect(cx + obs.x * scaleX - 2.8, cy + 28 + odz * scaleZ - 2.8, 5.6, 5.6)
+      }
+
       // Rival dot
       const rdz = sim.rivalZ - sim.pz
       if (rdz <= 40 && rdz >= -200) {
@@ -813,6 +848,14 @@ function SwachhKaleshGame({ city, onComplete }) {
       ctx.stroke()
     }
 
+    // Hoisted reusable vectors & colors so animate() makes zero per-frame allocations
+    const nightBgColor = new THREE.Color(0x0f1730)
+    const dayBgColor = new THREE.Color(0xbae6fd)
+    const camTargetVec = new THREE.Vector3()
+    const lookTargetVec = new THREE.Vector3()
+    let countdownClearTimer = null
+    let lastMoodNight = null
+
     // Main 60fps animation loop
     let rafId = 0
     let prevTime = performance.now()
@@ -824,18 +867,22 @@ function SwachhKaleshGame({ city, onComplete }) {
 
       if (controlRef.current.restartRequested) {
         controlRef.current.restartRequested = false
+        clearTimeout(countdownClearTimer)
         resetSimulation()
       }
 
-      // Live Day / Night mood transition
+      // Live Day / Night mood transition (only mutates colors when toggled!)
       const isNight = controlRef.current.nightMode
-      scene.background = new THREE.Color(isNight ? 0x0f1730 : 0xbae6fd)
-      fog.color.setHex(isNight ? 0x0f1730 : 0xe0f2fe)
-      fog.density = isNight ? 0.0068 : 0.004
-      hemiLight.intensity = isNight ? 0.65 : 1.05
-      dirLight.intensity = isNight ? 0.6 : 1.0
-      groundMat.color.setHex(isNight ? 0x1e293b : 0x4d7c0f)
-      lampBulbMat.emissiveIntensity = isNight ? 2.2 : 0.15
+      if (isNight !== lastMoodNight) {
+        lastMoodNight = isNight
+        scene.background = isNight ? nightBgColor : dayBgColor
+        fog.color.setHex(isNight ? 0x0f1730 : 0xe0f2fe)
+        fog.density = isNight ? 0.0068 : 0.004
+        hemiLight.intensity = isNight ? 0.65 : 1.05
+        dirLight.intensity = isNight ? 0.6 : 1.0
+        groundMat.color.setHex(isNight ? 0x1e293b : 0x4d7c0f)
+        lampBulbMat.emissiveIntensity = isNight ? 2.2 : 0.15
+      }
 
       // Ambient metro train cruising overhead
       metroTrain.position.z = ((now * 0.03) % (RACE_LENGTH_METERS + 120)) - RACE_LENGTH_METERS - 20
@@ -870,10 +917,13 @@ function SwachhKaleshGame({ city, onComplete }) {
           playHorn()
           controlRef.current.phase = 'racing'
           setPhase('racing')
-          setTimeout(() => setCountdownText(''), 650)
+          clearTimeout(countdownClearTimer)
+          countdownClearTimer = setTimeout(() => setCountdownText(''), 650)
         }
-        camera.position.lerp(new THREE.Vector3(sim.px * 0.45, 6.2, sim.pz + 11.2), 0.1)
-        camera.lookAt(sim.px * 0.4, 1.8, sim.pz - 14)
+        camTargetVec.set(sim.px * 0.45, 6.2, sim.pz + 11.2)
+        lookTargetVec.set(sim.px * 0.4, 1.8, sim.pz - 14)
+        camera.position.lerp(camTargetVec, 0.1)
+        camera.lookAt(lookTargetVec)
       } else if (curPhase === 'racing') {
         sim.elapsed += dt
         if (sim.chaiTime > 0) sim.chaiTime = Math.max(0, sim.chaiTime - dt)
@@ -935,6 +985,7 @@ function SwachhKaleshGame({ city, onComplete }) {
                 obs.clearedByHorn = true
                 sim.score += 40
                 cleared = true
+                playCowMoo()
                 showToast('MOO! VIP Cow cleared! +40 🐄', 'horn')
               }
             }
@@ -950,14 +1001,7 @@ function SwachhKaleshGame({ city, onComplete }) {
           if (sim.ammo > 0) {
             sim.ammo -= 1
             playChallanStamp()
-            const projMesh = new THREE.Mesh(
-              new THREE.BoxGeometry(0.75, 0.28, 1.55),
-              new THREE.MeshStandardMaterial({
-                color: 0x38bdf8,
-                emissive: 0x0ea5e9,
-                emissiveIntensity: 1.3,
-              }),
-            )
+            const projMesh = new THREE.Mesh(sharedProjGeo, sharedProjMat)
             projMesh.position.set(sim.px, 1.4, sim.pz - 2.6)
             scene.add(projMesh)
             projectiles.push({ mesh: projMesh, x: sim.px, z: sim.pz - 2.6, life: 2.0 })
@@ -967,7 +1011,7 @@ function SwachhKaleshGame({ city, onComplete }) {
           }
         }
 
-        // Update projectiles
+        // Update projectiles (can blast rival buggy OR clear traffic autos ahead!)
         for (let i = projectiles.length - 1; i >= 0; i--) {
           const pr = projectiles[i]
           pr.z -= 95 * dt
@@ -976,7 +1020,6 @@ function SwachhKaleshGame({ city, onComplete }) {
           pr.mesh.rotation.y += dt * 16
 
           let hitSomething = false
-          // Check hit on rival litter-buggy!
           if (Math.abs(pr.x - sim.rivalX) < 3.0 && Math.abs(pr.z - sim.rivalZ) < 4.5) {
             sim.rivalStun = 2.4
             sim.challans += 1
@@ -984,6 +1027,21 @@ function SwachhKaleshGame({ city, onComplete }) {
             playSuccess(sim.combo + 2)
             showToast('₹500 E-CHALLAN HIT! Rival Spinning! +150', 'good')
             hitSomething = true
+          } else {
+            for (const obs of obstacles) {
+              if (!obs.hit && !obs.clearedByHorn && obs.kind === 'auto') {
+                if (Math.abs(pr.x - obs.x) < 2.6 && Math.abs(pr.z - obs.z) < 3.6) {
+                  obs.hit = true
+                  obs.mesh.visible = false
+                  sim.challans += 1
+                  sim.score += 60
+                  playSuccess(sim.combo)
+                  showToast('Auto Cleared! ₹200 Challan! +60', 'good')
+                  hitSomething = true
+                  break
+                }
+              }
+            }
           }
 
           if (hitSomething || pr.life <= 0) {
@@ -1007,7 +1065,7 @@ function SwachhKaleshGame({ city, onComplete }) {
             } else if (p.type === 'chai') {
               sim.chaiTime = 4.0
               sim.score += 50
-              playSuccess(5)
+              playTurboWhistle()
               showToast('☕ GARAM CHAI TURBO! +55% SPEED!', 'horn')
             } else if (p.type === 'chappal') {
               sim.ammo += 2
@@ -1046,7 +1104,8 @@ function SwachhKaleshGame({ city, onComplete }) {
             sim.speed = Math.max(10, sim.speed * 0.45)
             sim.combo = 1
             sim.shake = 0.8
-            playFail()
+            if (obs.kind === 'cow') playCowMoo()
+            else playFail()
             showToast(
               obs.kind === 'cow' ? 'MOO! Honk (H) next time! -Speed' : 'CRASH! Auto Bumper Hit! -Speed',
               'bad',
@@ -1054,18 +1113,19 @@ function SwachhKaleshGame({ city, onComplete }) {
           }
         }
 
-        // Smooth dynamic chase camera with Chai FOV boost + shake!
+        // Smooth dynamic chase camera with Chai FOV boost + shake (no unnecessary matrix updates!)
         const targetFov = sim.chaiTime > 0 ? 74 : 62 + (sim.speed / 64) * 5
-        camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, 0.1)
-        camera.updateProjectionMatrix()
+        if (Math.abs(camera.fov - targetFov) > 0.05) {
+          camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, 0.1)
+          camera.updateProjectionMatrix()
+        }
 
         const shakeX = sim.shake > 0 ? (Math.random() - 0.5) * sim.shake * 1.4 : 0
         const shakeY = sim.shake > 0 ? (Math.random() - 0.5) * sim.shake * 1.0 : 0
-        camera.position.lerp(
-          new THREE.Vector3(sim.px * 0.55 + shakeX, 6.2 + shakeY, sim.pz + 11.2),
-          0.16,
-        )
-        camera.lookAt(sim.px * 0.45, 2.0, sim.pz - 16)
+        camTargetVec.set(sim.px * 0.55 + shakeX, 6.2 + shakeY, sim.pz + 11.2)
+        lookTargetVec.set(sim.px * 0.45, 2.0, sim.pz - 16)
+        camera.position.lerp(camTargetVec, 0.16)
+        camera.lookAt(lookTargetVec)
 
         // Check Finish Line!
         if (Math.abs(sim.pz) >= RACE_LENGTH_METERS) {
@@ -1080,7 +1140,8 @@ function SwachhKaleshGame({ city, onComplete }) {
           controlRef.current.phase = 'finished'
           setPhase('finished')
           setResult(raceResult)
-          playDholCelebration()
+          if (wonRace) playDholCelebration()
+          else playGaadiChime()
           finishCbRef.current?.(city.id, raceResult)
         }
 
@@ -1113,10 +1174,15 @@ function SwachhKaleshGame({ city, onComplete }) {
 
     return () => {
       cancelAnimationFrame(rafId)
+      clearTimeout(countdownClearTimer)
       window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('keyup', onKeyUp)
+      window.removeEventListener('blur', onBlur)
       resizeObserver.disconnect()
       clearTimeout(toastTimerRef.current)
+      sharedProjGeo.dispose()
+      sharedProjMat.dispose()
+      disposeThreeTree(scene)
       renderer.dispose()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1346,6 +1412,7 @@ function SwachhKaleshGame({ city, onComplete }) {
               onPointerDown={() => triggerTouch('left', true)}
               onPointerUp={() => triggerTouch('left', false)}
               onPointerLeave={() => triggerTouch('left', false)}
+              onPointerCancel={() => triggerTouch('left', false)}
               className="cursor-pointer rounded-xl border-2 border-ink bg-white px-5 py-2.5 text-base font-black text-ink shadow-[2px_2px_0_#111] active:bg-saffron"
             >
               ◀
@@ -1355,6 +1422,7 @@ function SwachhKaleshGame({ city, onComplete }) {
               onPointerDown={() => triggerTouch('right', true)}
               onPointerUp={() => triggerTouch('right', false)}
               onPointerLeave={() => triggerTouch('right', false)}
+              onPointerCancel={() => triggerTouch('right', false)}
               className="cursor-pointer rounded-xl border-2 border-ink bg-white px-5 py-2.5 text-base font-black text-ink shadow-[2px_2px_0_#111] active:bg-saffron"
             >
               ▶

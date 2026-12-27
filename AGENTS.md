@@ -26,11 +26,11 @@ Act as a patient, step-by-step coding mentor. The developer is a beginner buildi
 
 ## Current Status & Resume Point
 - **Last Updated:** 2026-12-27
-- **Active Branch:** `main` (P1 balance, `MayorRank`, Hurdle Bounties & reload persistence merged and pushed to `origin/main`; starting `feat/p2-arcade-juice-and-audio`).
-- **Git State:** Clean on `main`; Vercel auto-deploying P1.
+- **Active Branch:** `main` (P2 arcade upgrades, WebGL disposal fixes, `19:10` mobile canvases & desi Web Audio foley merged and pushed to `origin/main`; branching `feat/p3-growth-and-validator`).
+- **Git State:** Clean on `main`; Vercel auto-deploying P2.
 - **Live Cloud Infrastructure:**
   - **Firebase Spark Plan project:** `swachh-bharat-quest` (`asia-south1` Mumbai, Auth `Email/Password` + `Anonymous`, `swachh-web`, `swachh-bharat-quest.vercel.app` Authorized Domain, hardened P0 `firestore.rules` published cleanly).
-  - **Vercel Production (`https://swachh-bharat-quest.vercel.app/`):** Auto-deploying `main` with `Live · Firebase`, CSP headers, Firestore `runTransaction`, smoothed `L1–L50` XP curve, single-city `MayorRank`, `+75 Bounty XP` hurdles, and reload persistence.
+  - **Vercel Production (`https://swachh-bharat-quest.vercel.app/`):** Auto-deploying `main` with `Live · Firebase`, CSP, P1 balance/persistence, and P2 arcade upgrades.
 - **Next Steps (from Virtual Studio Board):**
-  1. **P2 (Arcade Feel & WebGL Fixes):** Dispose Three.js geometries/materials/textures cleanly, fix `1.9:1` mobile canvas aspect ratio, upgrade `Gaadiwala Aaya!`, `Nala Safai Rush`, `Swachh Tamasha`, `Chappal & Challan`, `Galli Race 3D` minimap/stuns, and add procedural `soundEngine.js` desi foley.
-  2. **P3 (Growth & Docs):** Add `npm run validate:cities`, Player FAQ in `README.md`, and Hinglish Shehar-vs-Shehar viral sharing.
+  1. **P3 (Growth & Docs):** Add `npm run validate:cities`, Player FAQ in `README.md`, and Hinglish Shehar-vs-Shehar viral sharing (`App.jsx` `buildShareText`).
+  2. Live post-P2 review & QA regression across Desktop & Mobile on Vercel.

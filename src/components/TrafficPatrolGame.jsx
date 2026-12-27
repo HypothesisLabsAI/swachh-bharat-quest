@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import {
   playChallanStamp,
   playClick,
+  playCowMoo,
   playDholCelebration,
   playFail,
   playHorn,
@@ -9,15 +10,18 @@ import {
 } from '../services/soundEngine'
 
 const ROUND_SECONDS = 30
+const RED_GRACE_SECONDS = 0.25
 
 // Playable Canvas Game: Traffic Rules & Red-Light Patrol!
-// Stop before the zebra line on RED, go on GREEN, and zap litterers/wrong-side scooters!
+// Stop before the zebra line on RED, honk crossing cows, and zap wrong-side scooters!
 function TrafficPatrolGame({ city, onComplete }) {
   const canvasRef = useRef(null)
   const stateRef = useRef({
     phase: 'intro',
     light: 'green', // 'green' | 'yellow' | 'red'
-    lightTimer: 4.5,
+    lightTimer: 4.0,
+    lightMaxTime: 4.0,
+    redElapsed: 0,
     moving: false,
     progress: 0,
     timeLeft: ROUND_SECONDS,
@@ -26,11 +30,13 @@ function TrafficPatrolGame({ city, onComplete }) {
     challans: 0,
     combo: 1,
     violatedThisRed: false,
-    targets: [], // flying litterers / wrong-side scooters to click & fine!
+    targets: [],
+    popups: [],
     toast: '',
     toastTimer: 0,
-    spawnTimer: 1.5,
-    pedX: -40,
+    spawnTimer: 1.3,
+    pedX: 110,
+    pedCleared: false,
     hudTick: 0,
   })
   const cbRef = useRef(onComplete)
@@ -53,12 +59,31 @@ function TrafficPatrolGame({ city, onComplete }) {
     stateRef.current.moving = active
   }
 
+  function triggerHorn() {
+    const s = stateRef.current
+    if (s.phase !== 'playing') return
+    playHorn()
+    if (s.light === 'red' && !s.pedCleared) {
+      s.pedCleared = true
+      s.score += 20
+      playCowMoo()
+      s.popups.push({ x: 380, y: 270, text: 'MOO! +20 🐄', color: '#facc15', life: 0.95 })
+      s.toast = 'VIP Cow honored & safely escorted! +20!'
+    } else {
+      s.popups.push({ x: 380, y: 270, text: 'HORN OK PLEASE! 📯', color: '#fde047', life: 0.85 })
+      s.toast = 'HORN OK PLEASE! Pedestrians smiling!'
+    }
+    s.toastTimer = 1.2
+  }
+
   function startGame() {
     playClick()
     stateRef.current = {
       phase: 'playing',
       light: 'green',
       lightTimer: 4.0,
+      lightMaxTime: 4.0,
+      redElapsed: 0,
       moving: false,
       progress: 0,
       timeLeft: ROUND_SECONDS,
@@ -68,10 +93,12 @@ function TrafficPatrolGame({ city, onComplete }) {
       combo: 1,
       violatedThisRed: false,
       targets: [],
+      popups: [],
       toast: 'Hold DRIVE (or ↑) on GREEN! STOP on RED!',
       toastTimer: 2.2,
-      spawnTimer: 1.4,
-      pedX: -40,
+      spawnTimer: 1.2,
+      pedX: 110,
+      pedCleared: false,
       hudTick: 0,
     }
     setResult(null)
@@ -85,14 +112,13 @@ function TrafficPatrolGame({ city, onComplete }) {
 
     function onKeyDown(e) {
       if (stateRef.current.phase !== 'playing') return
-      if (e.key === 'ArrowUp' || e.key.toLowerCase() === 'w') {
+      const k = e.key.toLowerCase()
+      if (e.key === 'ArrowUp' || k === 'w') {
         e.preventDefault()
         stateRef.current.moving = true
       }
-      if (e.key.toLowerCase() === 'h') {
-        playHorn()
-        stateRef.current.toast = 'HORN OK! Pedestrians crossing safely!'
-        stateRef.current.toastTimer = 1.1
+      if (k === 'h') {
+        triggerHorn()
       }
     }
     function onKeyUp(e) {
@@ -100,8 +126,11 @@ function TrafficPatrolGame({ city, onComplete }) {
         stateRef.current.moving = false
       }
     }
+    function onBlur() {
+      stateRef.current.moving = false
+    }
 
-    function handleCanvasClick(e) {
+    function handleCanvasTap(e) {
       const s = stateRef.current
       if (s.phase !== 'playing') return
       const rect = cv.getBoundingClientRect()
@@ -110,12 +139,14 @@ function TrafficPatrolGame({ city, onComplete }) {
 
       for (let i = s.targets.length - 1; i >= 0; i--) {
         const t = s.targets[i]
-        if (Math.hypot(mx - t.x, my - t.y) < 34) {
+        if (Math.hypot(mx - t.x, my - t.y) < 44) {
           s.targets.splice(i, 1)
           s.challans += 1
+          const pts = 50 * s.combo
+          s.score += pts
           s.combo = Math.min(6, s.combo + 1)
-          s.score += 50 * s.combo
-          s.toast = `CHALLAN! ${t.label} (+${50 * s.combo})`
+          s.popups.push({ x: t.x, y: t.y, text: `₹500 CHALLAN +${pts}`, color: '#fde047', life: 0.9 })
+          s.toast = `CHALLAN! ${t.label} (+${pts})`
           s.toastTimer = 1.2
           playChallanStamp()
           playSuccess(s.combo)
@@ -126,7 +157,8 @@ function TrafficPatrolGame({ city, onComplete }) {
 
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('keyup', onKeyUp)
-    cv.addEventListener('click', handleCanvasClick)
+    window.addEventListener('blur', onBlur)
+    cv.addEventListener('pointerdown', handleCanvasTap)
 
     let rafId = 0
     let prev = performance.now()
@@ -149,24 +181,31 @@ function TrafficPatrolGame({ city, onComplete }) {
 
         // Traffic signal cycle
         s.lightTimer -= dt
+        if (s.light === 'red') s.redElapsed += dt
         if (s.lightTimer <= 0) {
           if (s.light === 'green') {
             s.light = 'yellow'
             s.lightTimer = 1.6
+            s.lightMaxTime = 1.6
             s.toast = 'YELLOW! Slow down before Zebra Line!'
             s.toastTimer = 1.4
           } else if (s.light === 'yellow') {
             s.light = 'red'
             s.lightTimer = 3.2
+            s.lightMaxTime = 3.2
+            s.redElapsed = 0
             s.violatedThisRed = false
-            s.pedX = 120
-            s.toast = 'RED LIGHT! RELEASE DRIVE!'
+            s.pedCleared = false
+            s.pedX = 110
+            s.toast = 'RED LIGHT! STOP (Honk H for VIP Cow!)'
             s.toastTimer = 2.0
           } else {
             s.light = 'green'
             s.lightTimer = 4.2
+            s.lightMaxTime = 4.2
             if (!s.violatedThisRed) {
               s.score += 30
+              s.popups.push({ x: W / 2, y: H - 125, text: '+30 Clean Stop!', color: '#4ade80', life: 0.9 })
               s.toast = 'Rule Followed! +30 Civic Bonus!'
               s.toastTimer = 1.2
               playSuccess(s.combo)
@@ -174,29 +213,30 @@ function TrafficPatrolGame({ city, onComplete }) {
           }
         }
 
-        // Movement & rule enforcement
+        // Movement & rule enforcement (fair 0.25s red-light reaction grace window!)
         if (s.moving) {
           if (s.light === 'red') {
-            if (!s.violatedThisRed) {
+            if (s.redElapsed > RED_GRACE_SECONDS && !s.violatedThisRed) {
               s.violatedThisRed = true
               s.violations += 1
               s.combo = 1
               s.score = Math.max(0, s.score - 40)
+              s.popups.push({ x: W / 2, y: H - 125, text: '-40 RED JUMP!', color: '#f87171', life: 1.0 })
               s.toast = 'VIOLATION! Jumped Red Light (-40)!'
               s.toastTimer = 1.8
               playFail()
             }
           } else {
             roadOffset = (roadOffset + dt * 240) % 64
-            s.progress = Math.min(100, s.progress + dt * 7.5)
+            s.progress = Math.min(100, s.progress + dt * 7.8)
             s.score += dt * 12
           }
         }
 
-        // Spawn window-litterers & wrong-side scooters to click/fine!
+        // Spawn window-litterers & wrong-side scooters to tap/fine!
         s.spawnTimer -= dt
         if (s.spawnTimer <= 0) {
-          s.spawnTimer = 1.7 + Math.random() * 1.1
+          s.spawnTimer = 1.55 + Math.random() * 1.0
           const kinds = [
             { icon: '🛵', label: 'Wrong-Side Scooter' },
             { icon: '🥤', label: 'Window Litterer' },
@@ -204,9 +244,9 @@ function TrafficPatrolGame({ city, onComplete }) {
           ]
           const k = kinds[Math.floor(Math.random() * kinds.length)]
           s.targets.push({
-            x: 110 + Math.random() * (W - 220),
-            y: -25,
-            speed: 72 + Math.random() * 48,
+            x: 115 + Math.random() * (W - 230),
+            y: -24,
+            speed: 72 + Math.random() * 44,
             ...k,
           })
         }
@@ -217,8 +257,15 @@ function TrafficPatrolGame({ city, onComplete }) {
           if (t.y > H + 30) s.targets.splice(i, 1)
         }
 
+        for (let i = s.popups.length - 1; i >= 0; i--) {
+          const p = s.popups[i]
+          p.y -= dt * 36
+          p.life -= dt
+          if (p.life <= 0) s.popups.splice(i, 1)
+        }
+
         if (s.light === 'red') {
-          s.pedX += dt * 130
+          s.pedX += dt * (s.pedCleared ? 230 : 120)
         }
 
         // Finish round
@@ -258,7 +305,6 @@ function TrafficPatrolGame({ city, onComplete }) {
       ctx.fillStyle = '#065f46'
       ctx.fillRect(0, 0, W, H)
 
-      // Sidewalk curbs & decorative trees
       ctx.fillStyle = '#15803d'
       for (const ty of [60, 160, 290, 360]) {
         ctx.beginPath()
@@ -267,19 +313,16 @@ function TrafficPatrolGame({ city, onComplete }) {
         ctx.fill()
       }
 
-      // Asphalt road with yellow curbs
       ctx.fillStyle = '#facc15'
       ctx.fillRect(84, 0, 6, H)
       ctx.fillRect(W - 90, 0, 6, H)
       ctx.fillStyle = '#1f2937'
       ctx.fillRect(90, 0, W - 180, H)
 
-      // Subtle tire wear lanes
       ctx.fillStyle = 'rgba(255,255,255,0.03)'
       ctx.fillRect(150, 0, 90, H)
       ctx.fillRect(W - 240, 0, 90, H)
 
-      // Lane dashes
       ctx.strokeStyle = '#fef3c7'
       ctx.lineWidth = 4
       ctx.setLineDash([28, 36])
@@ -298,15 +341,14 @@ function TrafficPatrolGame({ city, onComplete }) {
       ctx.fillStyle = s.light === 'red' ? '#ef4444' : '#f8fafc'
       ctx.fillRect(90, 250, W - 180, 7)
 
-      // Crossing Pedestrian / VIP Cow on RED!
       if (s.light === 'red') {
         ctx.font = '32px system-ui'
         ctx.textAlign = 'center'
-        ctx.fillText('🐄', s.pedX % (W - 180) + 90, 232)
+        ctx.fillText('🐄', (s.pedX % (W - 180)) + 90, 232)
         ctx.fillText('🚶', ((s.pedX + 120) % (W - 180)) + 90, 232)
       }
 
-      // Traffic Signal Box with glowing halo
+      // Traffic Signal Box + phase progress bar
       ctx.fillStyle = '#111827'
       ctx.fillRect(W - 76, 26, 56, 152)
       ctx.strokeStyle = '#facc15'
@@ -314,6 +356,12 @@ function TrafficPatrolGame({ city, onComplete }) {
       ctx.strokeRect(W - 76, 26, 56, 152)
       ctx.fillStyle = '#334155'
       ctx.fillRect(W - 52, 178, 8, 52)
+
+      const signalPct = Math.max(0, Math.min(1, s.lightTimer / Math.max(0.5, s.lightMaxTime)))
+      ctx.fillStyle = '#1e293b'
+      ctx.fillRect(W - 74, 184, 52, 7)
+      ctx.fillStyle = s.light === 'red' ? '#ef4444' : s.light === 'yellow' ? '#facc15' : '#22c55e'
+      ctx.fillRect(W - 74, 184, 52 * signalPct, 7)
 
       const lights = [
         { key: 'red', y: 58, on: '#ef4444', off: '#450a0a', glow: 'rgba(239,68,68,0.45)' },
@@ -333,7 +381,7 @@ function TrafficPatrolGame({ city, onComplete }) {
         ctx.fill()
       }
 
-      // Player Patrol Van (sharper windshield, wheels & beacon)
+      // Player Patrol Van
       const vx = W / 2
       const vy = H - 102
       ctx.fillStyle = '#111827'
@@ -357,17 +405,28 @@ function TrafficPatrolGame({ city, onComplete }) {
       ctx.textAlign = 'center'
       ctx.fillText('SWACHH', vx, vy + 60)
 
-      // Clickable Violator Targets!
+      // Clickable Violator Targets (slightly larger for fast phone tapping)!
       for (const t of s.targets) {
-        ctx.fillStyle = 'rgba(220, 38, 38, 0.9)'
+        ctx.fillStyle = 'rgba(220, 38, 38, 0.92)'
         ctx.beginPath()
-        ctx.arc(t.x, t.y, 26, 0, Math.PI * 2)
+        ctx.arc(t.x, t.y, 29, 0, Math.PI * 2)
         ctx.fill()
         ctx.strokeStyle = '#fef08a'
-        ctx.lineWidth = 3
+        ctx.lineWidth = 3.5
         ctx.stroke()
-        ctx.font = '24px system-ui'
-        ctx.fillText(t.icon, t.x, t.y + 8)
+        ctx.font = '26px system-ui'
+        ctx.fillText(t.icon, t.x, t.y + 9)
+      }
+
+      // Floating score/penalty popups
+      for (const p of s.popups) {
+        ctx.globalAlpha = Math.max(0, Math.min(1, p.life * 1.4))
+        ctx.font = '900 14px system-ui'
+        ctx.fillStyle = '#111827'
+        ctx.fillText(p.text, p.x + 1.5, p.y + 1.5)
+        ctx.fillStyle = p.color
+        ctx.fillText(p.text, p.x, p.y)
+        ctx.globalAlpha = 1
       }
     }
 
@@ -376,73 +435,78 @@ function TrafficPatrolGame({ city, onComplete }) {
       cancelAnimationFrame(rafId)
       window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('keyup', onKeyUp)
-      cv.removeEventListener('click', handleCanvasClick)
+      window.removeEventListener('blur', onBlur)
+      cv.removeEventListener('pointerdown', handleCanvasTap)
     }
   }, [city.id])
 
   return (
-    <div className="relative">
+    <div className="relative bg-slate-950">
+      {/* Proper 19:10 aspect ratio stops oval/van stretching on 390px phones */}
       <canvas
         ref={canvasRef}
         width={760}
         height={400}
-        className="h-[340px] w-full cursor-crosshair bg-slate-900 sm:h-[400px]"
+        className="aspect-[19/10] w-full cursor-crosshair bg-slate-900"
       />
 
-      {/* Top HUD */}
       {phase === 'playing' && (
-        <div className="pointer-events-none absolute top-3 left-3 right-3 flex flex-wrap justify-between gap-2 text-xs font-black">
-          <div className="flex gap-2">
-            <span className="rounded-lg border-2 border-ink bg-white px-2.5 py-1 text-ink">
+        <div className="pointer-events-none absolute top-2.5 left-2.5 right-2.5 flex flex-wrap justify-between gap-1.5 text-[10px] font-black sm:text-xs">
+          <div className="flex flex-wrap gap-1.5">
+            <span className="rounded-lg border-2 border-ink bg-white px-2 py-0.5 text-ink sm:px-2.5 sm:py-1">
               ⏱ {hud.timeLeft}s
             </span>
-            <span className="rounded-lg border-2 border-ink bg-saffron px-2.5 py-1 text-ink">
+            <span className="rounded-lg border-2 border-ink bg-saffron px-2 py-0.5 text-ink sm:px-2.5 sm:py-1">
               Route {hud.progress}%
             </span>
-            <span className="rounded-lg border-2 border-ink bg-emerald-400 px-2.5 py-1 text-ink">
+            <span className="rounded-lg border-2 border-ink bg-emerald-400 px-2 py-0.5 text-ink sm:px-2.5 sm:py-1">
               {hud.score} pts (x{hud.combo})
             </span>
           </div>
-          <div className="flex gap-2">
-            <span className="rounded-lg border-2 border-ink bg-sky-300 px-2.5 py-1 text-ink">
+          <div className="flex gap-1.5">
+            <span className="rounded-lg border-2 border-ink bg-sky-300 px-2 py-0.5 text-ink sm:px-2.5 sm:py-1">
               Challans: {hud.challans}
             </span>
-            <span className="rounded-lg border-2 border-ink bg-red-600 px-2.5 py-1 text-white">
+            <span className="rounded-lg border-2 border-ink bg-red-600 px-2 py-0.5 text-white sm:px-2.5 sm:py-1">
               Violations: {hud.violations}
             </span>
           </div>
         </div>
       )}
 
-      {/* Toast */}
       {phase === 'playing' && hud.toast && (
-        <div className="pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 rounded-full border-2 border-ink bg-white px-4 py-1 text-xs font-black text-ink shadow-[2px_2px_0_#111]">
+        <div className="pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border-2 border-ink bg-white px-3 py-0.5 text-[11px] font-black text-ink shadow-[2px_2px_0_#111] sm:px-4 sm:py-1 sm:text-xs">
           {hud.toast}
         </div>
       )}
 
-      {/* Drive Control Bar — sits cleanly BELOW canvas so it never overlaps the patrol van */}
       {phase === 'playing' && (
-        <div className="flex flex-wrap items-center justify-center gap-3 border-t-2 border-ink bg-slate-950 px-3 py-2.5">
+        <div className="flex flex-wrap items-center justify-center gap-2 border-t-2 border-ink bg-slate-950 px-3 py-2.5">
           <button
             type="button"
             onPointerDown={() => setMoving(true)}
             onPointerUp={() => setMoving(false)}
             onPointerLeave={() => setMoving(false)}
             onPointerCancel={() => setMoving(false)}
-            className={`cursor-pointer rounded-2xl border-[3px] border-ink px-7 py-2.5 text-sm font-black uppercase shadow-[4px_4px_0_#111] active:translate-y-0.5 ${
+            className={`cursor-pointer rounded-2xl border-[3px] border-ink px-6 py-2 text-xs font-black uppercase shadow-[4px_4px_0_#111] active:translate-y-0.5 sm:px-7 sm:py-2.5 sm:text-sm ${
               hud.light === 'red' ? 'bg-red-600 text-white' : 'bg-emerald-400 text-ink'
             }`}
           >
             {hud.light === 'red' ? '🛑 STOP (RED!)' : 'HOLD TO DRIVE (W / ↑)'}
           </button>
+          <button
+            type="button"
+            onClick={triggerHorn}
+            className="cursor-pointer rounded-2xl border-[3px] border-ink bg-saffron px-4 py-2 text-xs font-black uppercase text-ink shadow-[3px_3px_0_#111] active:scale-95 sm:py-2.5"
+          >
+            📯 Horn (H)
+          </button>
           <span className="rounded-lg bg-white/10 px-2.5 py-1 text-[10px] font-bold text-cream">
-            Tap red targets on the road to issue E-Challans!
+            Tap red icons to fine litterers!
           </span>
         </div>
       )}
 
-      {/* Intro Overlay */}
       {phase === 'intro' && (
         <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/65 px-4 text-center backdrop-blur-[2px]">
           <span className="mb-2 -skew-x-6 rounded-lg border-2 border-ink bg-amber-300 px-3 py-1 text-[11px] font-black uppercase text-ink">
@@ -453,8 +517,8 @@ function TrafficPatrolGame({ city, onComplete }) {
           </h3>
           <p className="mt-2 max-w-md text-xs font-bold text-cream sm:text-sm">
             Hold <strong>DRIVE (W/↑)</strong> on <strong>GREEN</strong>, release on{' '}
-            <strong>RED</strong> for cows &amp; pedestrians, and{' '}
-            <strong>CLICK</strong> wrong-side scooters &amp; window-litterers to issue E-Challans!
+            <strong>RED</strong>, press <strong>Horn (H)</strong> for crossing VIP cows,
+            and <strong>TAP</strong> red violators to issue ₹500 E-Challans!
           </p>
           <button
             type="button"
@@ -466,7 +530,6 @@ function TrafficPatrolGame({ city, onComplete }) {
         </div>
       )}
 
-      {/* Finish Overlay */}
       {phase === 'finished' && result && (
         <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/75 px-4 text-center backdrop-blur-sm">
           <span className="-skew-x-6 rounded-lg border-2 border-ink bg-saffron px-4 py-1 text-xs font-black uppercase text-ink">

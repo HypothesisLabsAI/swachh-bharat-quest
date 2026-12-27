@@ -176,7 +176,7 @@ function CityStatsPanel({ cities, selectedCity, onSelectCity }) {
                 🩴 Chappal: <span className="font-black text-emerald-india">{selectedCity.defenseBestScore || 0}</span>
               </div>
               <div className="rounded-lg bg-white px-2 py-1 border border-cream-warm">
-                🚛 Gaadiwala: <span className="font-black text-emerald-india">{selectedCity.kachraGaadiBestScore || 0}/6</span>
+                🚛 Gaadiwala: <span className="font-black text-emerald-india">{selectedCity.kachraGaadiBestScore || 0} bags</span>
               </div>
               <div className="rounded-lg bg-white px-2 py-1 border border-cream-warm">
                 🌊 Nala Safai: <span className="font-black text-emerald-india">{selectedCity.nalaBlitzBestCleared || 0}/4</span>
