@@ -7,10 +7,9 @@ rules_version = '2';
 // zero PII in public leaderboards, per-sync delta caps, and bounded storage writes.
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isRegisteredCitizen() {
+    function isNonAnonymousUser() {
       return request.auth != null
-        && request.auth.token.firebase.sign_in_provider != 'anonymous'
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+        && request.auth.token.firebase.sign_in_provider != 'anonymous';
     }
 
     function callerProfile() {
@@ -47,93 +46,96 @@ service cloud.firestore {
         && (!(entry.keys().hasAny(['gameBests'])) || entry.gameBests is map);
     }
 
-    // Public read of single-document national city & user leaderboards.
-    // Writes require a registered citizen, lock updates to caller's own Home City / User ID,
-    // and cap per-sync jumps (<= 15,000 pts and <= 25 games per sync).
-    match /leaderboards/national {
-      allow read: if true;
-      allow create: if isRegisteredCitizen()
-        && request.resource.data.keys().hasOnly(['cities', 'updatedAt'])
-        && request.resource.data.cities is map
-        && request.resource.data.updatedAt is timestamp
-        && request.resource.data.cities.keys().hasOnly([callerProfile().cityId])
-        && validCityEntry(
-          request.resource.data.cities[callerProfile().cityId],
-          callerProfile().cityId,
-        )
-        && request.resource.data.cities[callerProfile().cityId].citizenPoints <= 15000
-        && request.resource.data.cities[callerProfile().cityId].missionsCompleted <= 25;
-      allow update: if isRegisteredCitizen()
-        && request.resource.data.keys().hasOnly(['cities', 'updatedAt'])
-        && request.resource.data.cities is map
-        && request.resource.data.updatedAt is timestamp
-        && request.resource.data.cities.diff(resource.data.cities).affectedKeys().hasOnly([callerProfile().cityId])
-        && request.resource.data.cities.keys().hasAll(resource.data.cities.keys())
-        && validCityEntry(
-          request.resource.data.cities[callerProfile().cityId],
-          callerProfile().cityId,
-        )
+    function checkNationalCreate(cities, cityId) {
+      return cities.keys().hasOnly([cityId])
+        && validCityEntry(cities[cityId], cityId)
+        && cities[cityId].citizenPoints <= 15000
+        && cities[cityId].missionsCompleted <= 25;
+    }
+
+    function checkNationalUpdate(reqCities, resCities, cityId) {
+      return reqCities.diff(resCities).affectedKeys().hasOnly([cityId])
+        && reqCities.keys().hasAll(resCities.keys())
+        && validCityEntry(reqCities[cityId], cityId)
         && (
           (
-            !(resource.data.cities.keys().hasAny([callerProfile().cityId]))
-            && request.resource.data.cities[callerProfile().cityId].citizenPoints <= 15000
-            && request.resource.data.cities[callerProfile().cityId].missionsCompleted <= 25
+            !(resCities.keys().hasAny([cityId]))
+            && reqCities[cityId].citizenPoints <= 15000
+            && reqCities[cityId].missionsCompleted <= 25
           )
           || (
-            resource.data.cities.keys().hasAny([callerProfile().cityId])
-            && request.resource.data.cities[callerProfile().cityId].citizenPoints
-              >= resource.data.cities[callerProfile().cityId].citizenPoints
-            && (request.resource.data.cities[callerProfile().cityId].citizenPoints
-              - resource.data.cities[callerProfile().cityId].citizenPoints) <= 15000
-            && request.resource.data.cities[callerProfile().cityId].missionsCompleted
-              >= resource.data.cities[callerProfile().cityId].missionsCompleted
-            && (request.resource.data.cities[callerProfile().cityId].missionsCompleted
-              - resource.data.cities[callerProfile().cityId].missionsCompleted) <= 25
+            resCities.keys().hasAny([cityId])
+            && reqCities[cityId].citizenPoints >= resCities[cityId].citizenPoints
+            && (reqCities[cityId].citizenPoints - resCities[cityId].citizenPoints) <= 15000
+            && reqCities[cityId].missionsCompleted >= resCities[cityId].missionsCompleted
+            && (reqCities[cityId].missionsCompleted - resCities[cityId].missionsCompleted) <= 25
           )
+        );
+    }
+
+    function checkUsersCreate(users, userId) {
+      return users.keys().hasOnly([userId])
+        && validUserEntry(users[userId], userId)
+        && users[userId].totalScore <= 15000
+        && users[userId].gamesPlayed <= 25;
+    }
+
+    function checkUsersUpdate(reqUsers, resUsers, userId) {
+      return reqUsers.diff(resUsers).affectedKeys().hasOnly([userId])
+        && reqUsers.keys().hasAll(resUsers.keys())
+        && validUserEntry(reqUsers[userId], userId)
+        && (
+          (
+            !(resUsers.keys().hasAny([userId]))
+            && reqUsers[userId].totalScore <= 15000
+            && reqUsers[userId].gamesPlayed <= 25
+          )
+          || (
+            resUsers.keys().hasAny([userId])
+            && reqUsers[userId].totalScore >= resUsers[userId].totalScore
+            && (reqUsers[userId].totalScore - resUsers[userId].totalScore) <= 15000
+            && reqUsers[userId].gamesPlayed >= resUsers[userId].gamesPlayed
+            && (reqUsers[userId].gamesPlayed - resUsers[userId].gamesPlayed) <= 25
+          )
+        );
+    }
+
+    // Public read of single-document national city & user leaderboards.
+    // Passes callerProfile() ONCE per rule (stays at just 2 total gets across the full transaction).
+    match /leaderboards/national {
+      allow read: if true;
+      allow create: if isNonAnonymousUser()
+        && request.resource.data.keys().hasOnly(['cities', 'updatedAt'])
+        && request.resource.data.cities is map
+        && request.resource.data.updatedAt is timestamp
+        && checkNationalCreate(request.resource.data.cities, callerProfile().cityId);
+      allow update: if isNonAnonymousUser()
+        && request.resource.data.keys().hasOnly(['cities', 'updatedAt'])
+        && request.resource.data.cities is map
+        && request.resource.data.updatedAt is timestamp
+        && checkNationalUpdate(
+          request.resource.data.cities,
+          resource.data.cities,
+          callerProfile().cityId,
         );
       allow delete: if false;
     }
 
     match /leaderboards/users {
       allow read: if true;
-      allow create: if isRegisteredCitizen()
+      allow create: if isNonAnonymousUser()
         && request.resource.data.keys().hasOnly(['users', 'updatedAt'])
         && request.resource.data.users is map
         && request.resource.data.updatedAt is timestamp
-        && request.resource.data.users.keys().hasOnly([callerProfile().userId])
-        && validUserEntry(
-          request.resource.data.users[callerProfile().userId],
-          callerProfile().userId,
-        )
-        && request.resource.data.users[callerProfile().userId].totalScore <= 15000
-        && request.resource.data.users[callerProfile().userId].gamesPlayed <= 25;
-      allow update: if isRegisteredCitizen()
+        && checkUsersCreate(request.resource.data.users, callerProfile().userId);
+      allow update: if isNonAnonymousUser()
         && request.resource.data.keys().hasOnly(['users', 'updatedAt'])
         && request.resource.data.users is map
         && request.resource.data.updatedAt is timestamp
-        && request.resource.data.users.diff(resource.data.users).affectedKeys().hasOnly([callerProfile().userId])
-        && request.resource.data.users.keys().hasAll(resource.data.users.keys())
-        && validUserEntry(
-          request.resource.data.users[callerProfile().userId],
+        && checkUsersUpdate(
+          request.resource.data.users,
+          resource.data.users,
           callerProfile().userId,
-        )
-        && (
-          (
-            !(resource.data.users.keys().hasAny([callerProfile().userId]))
-            && request.resource.data.users[callerProfile().userId].totalScore <= 15000
-            && request.resource.data.users[callerProfile().userId].gamesPlayed <= 25
-          )
-          || (
-            resource.data.users.keys().hasAny([callerProfile().userId])
-            && request.resource.data.users[callerProfile().userId].totalScore
-              >= resource.data.users[callerProfile().userId].totalScore
-            && (request.resource.data.users[callerProfile().userId].totalScore
-              - resource.data.users[callerProfile().userId].totalScore) <= 15000
-            && request.resource.data.users[callerProfile().userId].gamesPlayed
-              >= resource.data.users[callerProfile().userId].gamesPlayed
-            && (request.resource.data.users[callerProfile().userId].gamesPlayed
-              - resource.data.users[callerProfile().userId].gamesPlayed) <= 25
-          )
         );
       allow delete: if false;
     }
@@ -142,8 +144,7 @@ service cloud.firestore {
     match /usernames/{userId} {
       allow get: if true;
       allow list: if false;
-      allow create: if request.auth != null
-        && request.auth.token.firebase.sign_in_provider != 'anonymous'
+      allow create: if isNonAnonymousUser()
         && userId.matches('^[a-z0-9_]{3,20}$')
         && !exists(/databases/$(database)/documents/usernames/$(userId))
         && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
@@ -156,8 +157,7 @@ service cloud.firestore {
     // A user belongs to ONE city permanently — cityId and userId are immutable after registration!
     match /users/{uid} {
       allow read: if request.auth != null && request.auth.uid == uid;
-      allow create: if request.auth != null
-        && request.auth.token.firebase.sign_in_provider != 'anonymous'
+      allow create: if isNonAnonymousUser()
         && request.auth.uid == uid
         && !(request.resource.data.keys().hasAny(['password', 'passwordHash', 'passwordSalt']))
         && request.resource.data.uid == request.auth.uid
@@ -183,10 +183,10 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Player batch history — non-anonymous registered citizens only, bounded batch size (stops quota abuse).
+    // Player batch history — non-anonymous registered users only, bounded batch size (stops quota abuse).
     match /players/{userId}/batches/{batchId} {
       allow read: if request.auth != null && request.auth.uid == userId;
-      allow create: if isRegisteredCitizen()
+      allow create: if isNonAnonymousUser()
         && request.auth.uid == userId
         && request.resource.data.keys().hasOnly(['events', 'eventCount', 'createdAt'])
         && request.resource.data.events is list
