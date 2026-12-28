@@ -95,3 +95,12 @@ path.leaflet-interactive:focus-visible {
 .sbq-pop-in {
   animation: sbq-pop-in 2.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
+
+@keyframes sbq-rain-fall {
+  0% { transform: translate3d(0, -24px, 0); }
+  100% { transform: translate3d(-12px, 24px, 0); }
+}
+
+.sbq-rain-fall {
+  animation: sbq-rain-fall 0.45s linear infinite;
+}

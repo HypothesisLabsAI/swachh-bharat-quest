@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { KACHRA_GAADI_ITEMS } from '../engine/cleanlinessEngine'
 import {
   playClick,
-  playDholCelebration,
   playFail,
   playGaadiChime,
   playSuccess,
@@ -13,6 +12,7 @@ const ROUND_SECONDS = 22
 const BINS = [
   {
     id: 'wet',
+    lanePct: 18,
     keyHint: '1',
     label: 'Wet Waste',
     hint: 'Peels & food',
@@ -20,6 +20,7 @@ const BINS = [
   },
   {
     id: 'dry',
+    lanePct: 50,
     keyHint: '2',
     label: 'Dry Waste',
     hint: 'Plastic & paper',
@@ -27,6 +28,7 @@ const BINS = [
   },
   {
     id: 'hazardous',
+    lanePct: 82,
     keyHint: '3',
     label: 'Hazardous',
     hint: 'Meds, battery, glass',
@@ -52,18 +54,22 @@ function KachraGaadiQuest({ city, onComplete, onMiss }) {
   const [phase, setPhase] = useState('intro')
   const [timeLeft, setTimeLeft] = useState(ROUND_SECONDS)
   const [bags, setBags] = useState([])
+  const [selectedBagUid, setSelectedBagUid] = useState(null)
   const [correctCount, setCorrectCount] = useState(0)
   const [misses, setMisses] = useState(0)
   const [combo, setCombo] = useState(1)
   const [score, setScore] = useState(0)
-  const [truckPct, setTruckPct] = useState(50)
+  const [truckLaneIdx, setTruckLaneIdx] = useState(1)
   const [spillFlash, setSpillFlash] = useState(false)
   const [feedback, setFeedback] = useState(null)
 
   const stateRef = useRef({
     phase: 'intro',
     timeLeft: ROUND_SECONDS,
+    lastSec: ROUND_SECONDS,
     bags: [],
+    selectedBagUid: null,
+    truckLaneIdx: 1,
     correctCount: 0,
     misses: 0,
     combo: 1,
@@ -75,14 +81,29 @@ function KachraGaadiQuest({ city, onComplete, onMiss }) {
   cbRef.current = onComplete
   const missCbRef = useRef(onMiss)
   missCbRef.current = onMiss
+  const spillTimerRef = useRef(null)
+
+  useEffect(() => {
+    return () => clearTimeout(spillTimerRef.current)
+  }, [])
+
+  function triggerSpillFlash() {
+    clearTimeout(spillTimerRef.current)
+    setSpillFlash(true)
+    spillTimerRef.current = setTimeout(() => setSpillFlash(false), 450)
+  }
 
   function startRound() {
+    clearTimeout(spillTimerRef.current)
     playGaadiChime()
     const first = makeFallingBag(1, 50)
     stateRef.current = {
       phase: 'playing',
       timeLeft: ROUND_SECONDS,
+      lastSec: ROUND_SECONDS,
       bags: [first],
+      selectedBagUid: first.uid,
+      truckLaneIdx: 1,
       correctCount: 0,
       misses: 0,
       combo: 1,
@@ -91,12 +112,14 @@ function KachraGaadiQuest({ city, onComplete, onMiss }) {
       spawnElapsed: 0,
     }
     setBags([first])
+    setSelectedBagUid(first.uid)
     setTimeLeft(ROUND_SECONDS)
     setCorrectCount(0)
     setMisses(0)
     setCombo(1)
     setScore(0)
-    setTruckPct(50)
+    setTruckLaneIdx(1)
+    setSpillFlash(false)
     setFeedback(null)
     setPhase('playing')
   }
@@ -106,7 +129,6 @@ function KachraGaadiQuest({ city, onComplete, onMiss }) {
     if (s.phase !== 'playing') return
     s.phase = 'done'
     setPhase('done')
-    if (s.correctCount >= 6 && s.score > 0) playDholCelebration()
     cbRef.current?.(city.id, {
       correctCount: s.correctCount,
       misses: s.misses,
@@ -115,30 +137,55 @@ function KachraGaadiQuest({ city, onComplete, onMiss }) {
     })
   }
 
+  function pickTargetBag(s) {
+    if (!s.bags.length) return null
+    const explicit = s.selectedBagUid
+      ? s.bags.find((b) => b.uid === s.selectedBagUid)
+      : null
+    if (explicit) return explicit
+    return [...s.bags].sort((a, b) => b.yPct - a.yPct)[0]
+  }
+
+  function handleSelectBag(bagUid) {
+    const s = stateRef.current
+    if (s.phase !== 'playing') return
+    playClick()
+    s.selectedBagUid = bagUid
+    setSelectedBagUid(bagUid)
+  }
+
   function handleSort(binId) {
     const s = stateRef.current
     if (s.phase !== 'playing') return
 
-    // Pick lowest falling bag (furthest down the chute!)
-    const sortedBags = [...s.bags].sort((a, b) => b.yPct - a.yPct)
-    const target = sortedBags[0]
+    const target = pickTargetBag(s)
     if (!target) return
 
-    const binIdx = binId === 'wet' ? 18 : binId === 'dry' ? 50 : 82
-    setTruckPct(binIdx)
+    const binIdx = BINS.findIndex((b) => b.id === binId)
+    if (binIdx >= 0) {
+      s.truckLaneIdx = binIdx
+      setTruckLaneIdx(binIdx)
+    }
 
     s.bags = s.bags.filter((b) => b.uid !== target.uid)
     if (s.bags.length === 0) {
       s.bags.push(makeFallingBag(s.nextBagId++))
     }
+    const nextLowest = [...s.bags].sort((a, b) => b.yPct - a.yPct)[0]
+    s.selectedBagUid = nextLowest?.uid || null
+    setSelectedBagUid(s.selectedBagUid)
 
     if (target.bin === binId) {
       s.correctCount += 1
-      const gained = 30 * s.combo
+      const usedCombo = s.combo
+      const gained = 30 * usedCombo
       s.score += gained
-      s.combo = Math.min(8, s.combo + 1)
+      s.combo = Math.min(8, usedCombo + 1)
       playSuccess(s.combo)
-      setFeedback({ isRight: true, message: `BOOM! ${target.name} → ${binId.toUpperCase()} +${gained} (x${s.combo})` })
+      setFeedback({
+        isRight: true,
+        message: `BOOM! ${target.name} → ${binId.toUpperCase()} +${gained} (x${usedCombo})`,
+      })
     } else {
       s.misses += 1
       s.combo = 1
@@ -158,21 +205,37 @@ function KachraGaadiQuest({ city, onComplete, onMiss }) {
     if (phase !== 'playing') return undefined
 
     function onKeyDown(e) {
-      if (stateRef.current.phase !== 'playing') return
-      if (e.key === '1') handleSort('wet')
-      else if (e.key === '2') handleSort('dry')
-      else if (e.key === '3') handleSort('hazardous')
+      if (e.target?.closest?.('input, textarea, select, [contenteditable="true"]')) return
+      if (stateRef.current.phase !== 'playing' || e.repeat) return
+      const k = e.key.toLowerCase()
+      if (k === '1') handleSort('wet')
+      else if (k === '2') handleSort('dry')
+      else if (k === '3') handleSort('hazardous')
+      else if (e.key === 'ArrowLeft' || k === 'a') {
+        e.preventDefault()
+        stateRef.current.truckLaneIdx = Math.max(0, stateRef.current.truckLaneIdx - 1)
+        setTruckLaneIdx(stateRef.current.truckLaneIdx)
+      } else if (e.key === 'ArrowRight' || k === 'd') {
+        e.preventDefault()
+        stateRef.current.truckLaneIdx = Math.min(2, stateRef.current.truckLaneIdx + 1)
+        setTruckLaneIdx(stateRef.current.truckLaneIdx)
+      } else if (e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault()
+        const activeBin = BINS[stateRef.current.truckLaneIdx]?.id || 'dry'
+        handleSort(activeBin)
+      }
     }
     window.addEventListener('keydown', onKeyDown)
 
+    let rafId = 0
     let lastTime = performance.now()
-    const id = setInterval(() => {
-      const now = performance.now()
-      const dt = Math.min(0.1, (now - lastTime) / 1000)
-      lastTime = now
-
+    function frame(now) {
       const s = stateRef.current
       if (s.phase !== 'playing') return
+      rafId = requestAnimationFrame(frame)
+
+      const dt = Math.min(0.05, (now - lastTime) / 1000)
+      lastTime = now
 
       s.timeLeft = Math.max(0, s.timeLeft - dt)
       s.spawnElapsed += dt
@@ -199,8 +262,8 @@ function KachraGaadiQuest({ city, onComplete, onMiss }) {
         setMisses(s.misses)
         setCombo(1)
         setScore(s.score)
-        setSpillFlash(true)
-        setTimeout(() => setSpillFlash(false), 450)
+        triggerSpillFlash()
+        missCbRef.current?.(`SPILL! Dropped ${dropped.name} (-15 pts)!`)
         setFeedback({ isRight: false, message: `SPILL! Dropped ${dropped.name} (-15 pts)! Steer with 1/2/3!` })
       }
 
@@ -212,25 +275,41 @@ function KachraGaadiQuest({ city, onComplete, onMiss }) {
       }
 
       s.bags = nextBags
+      const activeStillPresent = nextBags.some((b) => b.uid === s.selectedBagUid)
+      if (!activeStillPresent) {
+        const lowest = [...nextBags].sort((a, b) => b.yPct - a.yPct)[0]
+        s.selectedBagUid = lowest?.uid || null
+        setSelectedBagUid(s.selectedBagUid)
+      }
       setBags(nextBags)
-      setTimeLeft(Math.ceil(s.timeLeft))
+
+      const ceilSec = Math.ceil(s.timeLeft)
+      if (ceilSec !== s.lastSec) {
+        s.lastSec = ceilSec
+        setTimeLeft(ceilSec)
+      }
 
       if (s.timeLeft <= 0) {
         finishRound()
       }
-    }, 50)
+    }
+
+    rafId = requestAnimationFrame(frame)
 
     return () => {
-      clearInterval(id)
+      cancelAnimationFrame(rafId)
       window.removeEventListener('keydown', onKeyDown)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase])
 
-  // Highlight lowest falling bag so keyboard/tap target is 100% unmistakable
-  const lowestBag = bags.length
-    ? [...bags].sort((a, b) => b.yPct - a.yPct)[0]
-    : null
+  // Highlight active target bag (clicked bag or lowest falling bag)
+  const targetBag = selectedBagUid && bags.some((b) => b.uid === selectedBagUid)
+    ? bags.find((b) => b.uid === selectedBagUid)
+    : bags.length
+      ? [...bags].sort((a, b) => b.yPct - a.yPct)[0]
+      : null
+  const truckPct = BINS[truckLaneIdx]?.lanePct ?? 50
 
   return (
     <div className="flex min-h-[380px] flex-col justify-center bg-gradient-to-br from-amber-50 via-cream to-emerald-50 p-4 sm:p-6">
@@ -289,22 +368,24 @@ function KachraGaadiQuest({ city, onComplete, onMiss }) {
             <div className="pointer-events-none absolute inset-y-0 left-2/3 border-l-2 border-dashed border-ink/15" />
 
             {bags.map((bag) => {
-              const isTarget = lowestBag?.uid === bag.uid
+              const isTarget = targetBag?.uid === bag.uid
               return (
-                <div
+                <button
                   key={bag.uid}
+                  type="button"
+                  onClick={() => handleSelectBag(bag.uid)}
                   style={{ left: `${bag.xPct}%`, top: `${bag.yPct}%` }}
-                  className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-xl border-2 px-2.5 py-1 text-center transition-shadow ${
+                  className={`cursor-pointer absolute -translate-x-1/2 -translate-y-1/2 rounded-xl border-2 px-2.5 py-1 text-center transition-shadow ${
                     isTarget
                       ? 'z-10 border-ink bg-white shadow-[3px_3px_0_#111] ring-2 ring-saffron'
-                      : 'border-ink/40 bg-white/85 opacity-80'
+                      : 'border-ink/40 bg-white/85 opacity-85 hover:opacity-100'
                   }`}
                 >
                   <div className="text-2xl leading-none">{bag.icon}</div>
                   <div className="mt-0.5 whitespace-nowrap text-[10px] font-black text-ink">
                     {bag.name}
                   </div>
-                </div>
+                </button>
               )
             })}
 

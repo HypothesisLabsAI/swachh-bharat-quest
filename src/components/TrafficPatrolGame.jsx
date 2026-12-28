@@ -3,7 +3,6 @@ import {
   playChallanStamp,
   playClick,
   playCowMoo,
-  playDholCelebration,
   playFail,
   playHorn,
   playSuccess,
@@ -11,6 +10,7 @@ import {
 
 const ROUND_SECONDS = 30
 const RED_GRACE_SECONDS = 0.25
+const MAX_RED_VIOLATIONS = 3
 
 // Playable Canvas Game: Traffic Rules & Red-Light Patrol!
 // Stop before the zebra line on RED, honk crossing cows, and zap wrong-side scooters!
@@ -23,6 +23,8 @@ function TrafficPatrolGame({ city, onComplete }) {
     lightMaxTime: 4.0,
     redElapsed: 0,
     moving: false,
+    stallTimer: 0,
+    redDrainCarry: 0,
     progress: 0,
     timeLeft: ROUND_SECONDS,
     score: 0,
@@ -35,7 +37,8 @@ function TrafficPatrolGame({ city, onComplete }) {
     toast: '',
     toastTimer: 0,
     spawnTimer: 1.3,
-    pedX: 110,
+    pedX: 98,
+    pedActive: false,
     pedCleared: false,
     hudTick: 0,
   })
@@ -63,7 +66,7 @@ function TrafficPatrolGame({ city, onComplete }) {
     const s = stateRef.current
     if (s.phase !== 'playing') return
     playHorn()
-    if (s.light === 'red' && !s.pedCleared) {
+    if (s.light === 'red' && s.pedActive && !s.pedCleared) {
       s.pedCleared = true
       s.score += 20
       playCowMoo()
@@ -85,6 +88,8 @@ function TrafficPatrolGame({ city, onComplete }) {
       lightMaxTime: 4.0,
       redElapsed: 0,
       moving: false,
+      stallTimer: 0,
+      redDrainCarry: 0,
       progress: 0,
       timeLeft: ROUND_SECONDS,
       score: 0,
@@ -97,7 +102,8 @@ function TrafficPatrolGame({ city, onComplete }) {
       toast: 'Hold DRIVE (or ↑) on GREEN! STOP on RED!',
       toastTimer: 2.2,
       spawnTimer: 1.2,
-      pedX: 110,
+      pedX: 98,
+      pedActive: false,
       pedCleared: false,
       hudTick: 0,
     }
@@ -111,13 +117,14 @@ function TrafficPatrolGame({ city, onComplete }) {
     const ctx = cv.getContext('2d')
 
     function onKeyDown(e) {
+      if (e.target?.closest?.('input, textarea, select, [contenteditable="true"]')) return
       if (stateRef.current.phase !== 'playing') return
       const k = e.key.toLowerCase()
       if (e.key === 'ArrowUp' || k === 'w') {
         e.preventDefault()
         stateRef.current.moving = true
       }
-      if (k === 'h') {
+      if (k === 'h' && !e.repeat) {
         triggerHorn()
       }
     }
@@ -139,7 +146,7 @@ function TrafficPatrolGame({ city, onComplete }) {
 
       for (let i = s.targets.length - 1; i >= 0; i--) {
         const t = s.targets[i]
-        if (Math.hypot(mx - t.x, my - t.y) < 44) {
+        if (Math.hypot(mx - t.x, my - t.y) < 48) {
           s.targets.splice(i, 1)
           s.challans += 1
           const pts = 50 * s.combo
@@ -174,6 +181,7 @@ function TrafficPatrolGame({ city, onComplete }) {
 
       if (s.phase === 'playing') {
         s.timeLeft = Math.max(0, s.timeLeft - dt)
+        if (s.stallTimer > 0) s.stallTimer = Math.max(0, s.stallTimer - dt)
         if (s.toastTimer > 0) {
           s.toastTimer -= dt
           if (s.toastTimer <= 0) s.toast = ''
@@ -195,14 +203,16 @@ function TrafficPatrolGame({ city, onComplete }) {
             s.lightMaxTime = 3.2
             s.redElapsed = 0
             s.violatedThisRed = false
+            s.pedActive = true
             s.pedCleared = false
-            s.pedX = 110
+            s.pedX = 98
             s.toast = 'RED LIGHT! STOP (Honk H for VIP Cow!)'
             s.toastTimer = 2.0
           } else {
             s.light = 'green'
             s.lightTimer = 4.2
             s.lightMaxTime = 4.2
+            s.pedActive = false
             if (!s.violatedThisRed) {
               s.score += 30
               s.popups.push({ x: W / 2, y: H - 125, text: '+30 Clean Stop!', color: '#4ade80', life: 0.9 })
@@ -213,20 +223,30 @@ function TrafficPatrolGame({ city, onComplete }) {
           }
         }
 
-        // Movement & rule enforcement (fair 0.25s red-light reaction grace window!)
+        // Movement & strict red-light enforcement (0.25s reaction grace + stall + 3-strike suspend!)
         if (s.moving) {
           if (s.light === 'red') {
-            if (s.redElapsed > RED_GRACE_SECONDS && !s.violatedThisRed) {
-              s.violatedThisRed = true
-              s.violations += 1
-              s.combo = 1
-              s.score = Math.max(0, s.score - 40)
-              s.popups.push({ x: W / 2, y: H - 125, text: '-40 RED JUMP!', color: '#f87171', life: 1.0 })
-              s.toast = 'VIOLATION! Jumped Red Light (-40)!'
-              s.toastTimer = 1.8
-              playFail()
+            if (s.redElapsed > RED_GRACE_SECONDS) {
+              if (!s.violatedThisRed) {
+                s.violatedThisRed = true
+                s.violations += 1
+                s.combo = 1
+                s.stallTimer = 1.15
+                s.score = Math.max(0, s.score - 40)
+                s.popups.push({ x: W / 2, y: H - 125, text: '-40 RED JUMP!', color: '#f87171', life: 1.0 })
+                s.toast = `VIOLATION ${s.violations}/${MAX_RED_VIOLATIONS}! Stalled (-40)!`
+                s.toastTimer = 1.8
+                playFail()
+              } else {
+                s.redDrainCarry += 18 * dt
+                if (s.redDrainCarry >= 5) {
+                  const drain = Math.floor(s.redDrainCarry)
+                  s.redDrainCarry -= drain
+                  s.score = Math.max(0, s.score - drain)
+                }
+              }
             }
-          } else {
+          } else if (s.stallTimer <= 0) {
             roadOffset = (roadOffset + dt * 240) % 64
             s.progress = Math.min(100, s.progress + dt * 7.8)
             s.score += dt * 12
@@ -264,24 +284,36 @@ function TrafficPatrolGame({ city, onComplete }) {
           if (p.life <= 0) s.popups.splice(i, 1)
         }
 
-        if (s.light === 'red') {
-          s.pedX += dt * (s.pedCleared ? 230 : 120)
+        if (s.light === 'red' && s.pedActive) {
+          s.pedX += dt * (s.pedCleared ? 260 : 125)
+          if (s.pedX >= W - 88) {
+            s.pedActive = false
+          }
         }
 
-        // Finish round
-        if (s.timeLeft <= 0 || s.progress >= 100) {
+        // Finish round (or suspend on 3 red-light jumps)
+        if (s.violations >= MAX_RED_VIOLATIONS || s.timeLeft <= 0 || s.progress >= 100) {
+          const suspended = s.violations >= MAX_RED_VIOLATIONS
           s.phase = 'finished'
-          const finalResult = {
-            score: Math.round(s.score),
-            challans: s.challans,
-            violations: s.violations,
-            reachedGoal: s.progress >= 100,
-          }
+          s.moving = false
+          const finalResult = suspended
+            ? {
+                score: 0,
+                challans: 0,
+                violations: s.violations,
+                reachedGoal: false,
+                suspended: true,
+              }
+            : {
+                score: Math.round(s.score),
+                challans: s.challans,
+                violations: s.violations,
+                reachedGoal: s.progress >= 100,
+                suspended: false,
+              }
           setResult(finalResult)
           setPhase('finished')
-          if (finalResult.score > 0 || finalResult.challans > 0) {
-            playDholCelebration()
-          }
+          if (suspended) playFail()
           cbRef.current?.(city.id, finalResult)
         }
 
@@ -341,11 +373,13 @@ function TrafficPatrolGame({ city, onComplete }) {
       ctx.fillStyle = s.light === 'red' ? '#ef4444' : '#f8fafc'
       ctx.fillRect(90, 250, W - 180, 7)
 
-      if (s.light === 'red') {
+      if (s.light === 'red' && s.pedActive) {
         ctx.font = '32px system-ui'
         ctx.textAlign = 'center'
-        ctx.fillText('🐄', (s.pedX % (W - 180)) + 90, 232)
-        ctx.fillText('🚶', ((s.pedX + 120) % (W - 180)) + 90, 232)
+        ctx.fillText('🐄', s.pedX, 232)
+        if (s.pedX + 74 < W - 88) {
+          ctx.fillText('🚶', s.pedX + 74, 232)
+        }
       }
 
       // Traffic Signal Box + phase progress bar
@@ -381,9 +415,11 @@ function TrafficPatrolGame({ city, onComplete }) {
         ctx.fill()
       }
 
-      // Player Patrol Van
+      // Player Patrol Van (animated engine bounce & brake lights!)
+      const isCruising = s.moving && s.light !== 'red' && s.stallTimer <= 0
+      const vanBob = isCruising ? Math.sin(now * 0.03) * 2.0 : 0
       const vx = W / 2
-      const vy = H - 102
+      const vy = H - 102 + vanBob
       ctx.fillStyle = '#111827'
       ctx.fillRect(vx - 33, vy + 12, 6, 18)
       ctx.fillRect(vx + 27, vy + 12, 6, 18)
@@ -395,7 +431,7 @@ function TrafficPatrolGame({ city, onComplete }) {
       ctx.fillRect(vx - 22, vy + 6, 44, 15)
       ctx.fillStyle = '#ff9933'
       ctx.fillRect(vx - 26, vy + 24, 52, 18)
-      ctx.fillStyle = s.moving ? '#22c55e' : '#ef4444'
+      ctx.fillStyle = isCruising ? '#22c55e' : '#ef4444'
       ctx.fillRect(vx - 10, vy + 28, 20, 8)
       ctx.strokeStyle = '#ffffff'
       ctx.lineWidth = 3
@@ -405,11 +441,11 @@ function TrafficPatrolGame({ city, onComplete }) {
       ctx.textAlign = 'center'
       ctx.fillText('SWACHH', vx, vy + 60)
 
-      // Clickable Violator Targets (slightly larger for fast phone tapping)!
+      // Clickable Violator Targets (30px visual target, 48px touch hit radius)
       for (const t of s.targets) {
         ctx.fillStyle = 'rgba(220, 38, 38, 0.92)'
         ctx.beginPath()
-        ctx.arc(t.x, t.y, 29, 0, Math.PI * 2)
+        ctx.arc(t.x, t.y, 30, 0, Math.PI * 2)
         ctx.fill()
         ctx.strokeStyle = '#fef08a'
         ctx.lineWidth = 3.5
@@ -447,7 +483,7 @@ function TrafficPatrolGame({ city, onComplete }) {
         ref={canvasRef}
         width={760}
         height={400}
-        className="aspect-[19/10] w-full cursor-crosshair bg-slate-900"
+        className="aspect-[19/10] w-full touch-none select-none cursor-crosshair bg-slate-900"
       />
 
       {phase === 'playing' && (
@@ -475,7 +511,7 @@ function TrafficPatrolGame({ city, onComplete }) {
       )}
 
       {phase === 'playing' && hud.toast && (
-        <div className="pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border-2 border-ink bg-white px-3 py-0.5 text-[11px] font-black text-ink shadow-[2px_2px_0_#111] sm:px-4 sm:py-1 sm:text-xs">
+        <div className="pointer-events-none absolute top-20 left-1/2 max-w-[92%] -translate-x-1/2 rounded-full border-2 border-ink bg-white px-3 py-0.5 text-center text-[11px] font-black text-ink shadow-[2px_2px_0_#111] sm:top-14 sm:px-4 sm:py-1 sm:text-xs">
           {hud.toast}
         </div>
       )}
@@ -533,14 +569,18 @@ function TrafficPatrolGame({ city, onComplete }) {
       {phase === 'finished' && result && (
         <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/75 px-4 text-center backdrop-blur-sm">
           <span className="-skew-x-6 rounded-lg border-2 border-ink bg-saffron px-4 py-1 text-xs font-black uppercase text-ink">
-            {result.score > 0 || result.challans > 0 ? 'Patrol Shift Complete!' : 'No Score — Try Again!'}
+            {result.suspended
+              ? '🚔 Patrol Suspended — 3 Red-Light Jumps!'
+              : result.score > 0 || result.challans > 0
+                ? 'Patrol Shift Complete!'
+                : 'No Score — Try Again!'}
           </span>
           <h3 className="mt-2 text-3xl font-black text-white">
             Score: <span className="text-amber-300">{result.score}</span>
           </h3>
           <p className="mt-1 text-xs font-bold text-cream">
             Challans Issued: {result.challans} · Red-Light Violations: {result.violations}
-            {result.score === 0 && result.challans === 0 ? ' · 0 XP earned' : ''}
+            {result.suspended || (result.score === 0 && result.challans === 0) ? ' · 0 XP earned' : ''}
           </p>
           <button
             type="button"

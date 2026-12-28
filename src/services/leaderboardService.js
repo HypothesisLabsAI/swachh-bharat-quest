@@ -22,14 +22,24 @@ export function normalizeCoordinates(coords) {
   return [Number(lat.toFixed(2)), Number(lng.toFixed(2))]
 }
 
-export function loadPendingEvents() {
+function getScopedPendingKey(scope = 'guest') {
+  return scope && scope !== 'guest'
+    ? `${PENDING_EVENTS_KEY}:${scope}`
+    : PENDING_EVENTS_KEY
+}
+
+export function loadPendingEvents(scope = 'guest') {
   if (typeof localStorage === 'undefined') return []
   try {
-    const raw = localStorage.getItem(PENDING_EVENTS_KEY)
+    const raw = localStorage.getItem(getScopedPendingKey(scope))
     const parsed = raw ? JSON.parse(raw) : []
     if (!Array.isArray(parsed)) return []
     return parsed
-      .filter((ev) => ev && typeof ev === 'object' && typeof ev.cityId === 'string' && ev.points > 0)
+      .filter((ev) => {
+        if (!ev || typeof ev !== 'object' || typeof ev.cityId !== 'string') return false
+        const pts = Number(ev.points)
+        return Number.isFinite(pts) && pts > 0
+      })
       .map((ev, idx) => ({
         ...ev,
         id: ev.id || `${ev.timestamp || Date.now()}-${idx}`,
@@ -39,10 +49,10 @@ export function loadPendingEvents() {
   }
 }
 
-export function savePendingEvents(events = []) {
+export function savePendingEvents(events = [], scope = 'guest') {
   if (typeof localStorage === 'undefined') return
   try {
-    localStorage.setItem(PENDING_EVENTS_KEY, JSON.stringify(events))
+    localStorage.setItem(getScopedPendingKey(scope), JSON.stringify(events))
   } catch {
     // Ignore storage quota limits.
   }
@@ -56,7 +66,10 @@ export function chunkMissionEvents(events = [], maxCount = 25, maxPoints = 14000
 
   for (const ev of events) {
     if (!ev || typeof ev !== 'object') continue
-    const pts = Math.min(maxPoints, Math.max(0, Math.round(ev.points || 0)))
+    const rawPts = Number(ev.points)
+    const pts = Number.isFinite(rawPts)
+      ? Math.min(maxPoints, Math.max(0, Math.round(rawPts)))
+      : 0
     if (pts <= 0) continue
     const safeEvent = pts === ev.points ? ev : { ...ev, points: pts }
 
@@ -241,9 +254,10 @@ export async function flushMissionBatch({
     }
 
     const eventCoords = normalizeCoordinates(event.coordinates)
+    const resolvedCoords = normalizeCoordinates(prevCity.coordinates) || eventCoords
     const updatedCity = {
       ...prevCity,
-      ...(prevCity.coordinates ? {} : eventCoords ? { coordinates: eventCoords } : {}),
+      ...(resolvedCoords ? { coordinates: resolvedCoords } : {}),
       cleanlinessScore: Math.max(prevCity.cleanlinessScore || 0, event.cleanlinessScore || 0),
       level: Math.max(prevCity.level || 1, event.level || 1),
       levelLabel: event.levelLabel || prevCity.levelLabel,

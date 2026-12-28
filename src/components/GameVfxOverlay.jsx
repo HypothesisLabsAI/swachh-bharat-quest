@@ -1,14 +1,19 @@
+import { useMemo } from 'react'
+
 const CONFETTI_COLORS = ['#FF9933', '#046A38', '#FBBF24', '#0284C7', '#10B981', '#DC2626']
 
 // Pure CSS/SVG VFX layer floating above the game (never blocks clicks).
 function GameVfxOverlay({ popups, confettiBurstId, banner }) {
-  const confettiPieces = Array.from({ length: 28 }, (_, i) => {
-    const left = 12 + ((i * 73) % 76)
-    const dx = ((i % 2 === 0 ? 1 : -1) * (35 + ((i * 19) % 110)))
-    const delay = (i % 7) * 0.04
-    const color = CONFETTI_COLORS[i % CONFETTI_COLORS.length]
-    return { id: `${confettiBurstId}-${i}`, left, dx, delay, color }
-  })
+  const confettiPieces = useMemo(() => {
+    if (!confettiBurstId) return []
+    return Array.from({ length: 28 }, (_, i) => {
+      const left = 12 + ((i * 73) % 76)
+      const dx = (i % 2 === 0 ? 1 : -1) * (35 + ((i * 19) % 110))
+      const delay = (i % 7) * 0.04
+      const color = CONFETTI_COLORS[i % CONFETTI_COLORS.length]
+      return { id: `${confettiBurstId}-${i}`, left, dx, delay, color }
+    })
+  }, [confettiBurstId])
 
   return (
     <div className="pointer-events-none fixed inset-0 z-[900] overflow-hidden">

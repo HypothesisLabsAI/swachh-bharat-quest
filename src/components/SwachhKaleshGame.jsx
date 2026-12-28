@@ -14,7 +14,6 @@ import {
   playChallanStamp,
   playClick,
   playCowMoo,
-  playDholCelebration,
   playFail,
   playGaadiChime,
   playHorn,
@@ -345,8 +344,19 @@ function SwachhKaleshGame({ city, onComplete }) {
     controlRef.current.nightMode = nightMode
   }, [nightMode])
 
+  function clearInputs() {
+    inputRef.current.left = false
+    inputRef.current.right = false
+    inputRef.current.up = false
+    inputRef.current.down = false
+    inputRef.current.drift = false
+    inputRef.current.fireQueued = false
+    inputRef.current.hornQueued = false
+  }
+
   function startRace() {
     playGaadiChime()
+    clearInputs()
     setResult(null)
     setEventToast(null)
     setCountdownText('3')
@@ -616,9 +626,38 @@ function SwachhKaleshGame({ city, onComplete }) {
 
     function populateCourse() {
       clearEntities()
-      // Guaranteed rich line of pickups & traps across the 1200m avenue!
-      for (let z = -55; z > -RACE_LENGTH_METERS + 45; z -= 34) {
+      const occupiedSlots = []
+
+      // Traffic Auto-Rickshaws & VIP Road Cows first so pickups can stagger safely around them!
+      for (let z = -98; z > -RACE_LENGTH_METERS + 70; z -= 68) {
         const lane = LANE_POSITIONS[Math.floor(Math.random() * 3)]
+        const isCow = Math.random() > 0.58
+        const mesh = isCow ? buildCow() : buildAutoRickshaw()
+        mesh.position.set(lane, 0, z)
+        scene.add(mesh)
+        occupiedSlots.push({ lane, z })
+        obstacles.push({
+          kind: isCow ? 'cow' : 'auto',
+          mesh,
+          x: lane,
+          z,
+          baseSpeed: isCow ? 0 : 12 + Math.random() * 8,
+          clearedByHorn: false,
+          hit: false,
+        })
+      }
+
+      // Guaranteed rich line of pickups & traps staggered away from stationary cows/autos!
+      for (let z = -56; z > -RACE_LENGTH_METERS + 45; z -= 34) {
+        const blockedLanes = new Set(
+          occupiedSlots
+            .filter((slot) => Math.abs(slot.z - z) < 16)
+            .map((slot) => slot.lane),
+        )
+        const freeLanes = LANE_POSITIONS.filter((l) => !blockedLanes.has(l))
+        const lanePool = freeLanes.length > 0 ? freeLanes : LANE_POSITIONS
+        const lane = lanePool[Math.floor(Math.random() * lanePool.length)]
+
         const r = Math.random()
         let type = 'bag'
         if (r > 0.84) type = 'nimbu'
@@ -630,24 +669,6 @@ function SwachhKaleshGame({ city, onComplete }) {
         mesh.group.position.set(lane, 0, z)
         scene.add(mesh.group)
         pickups.push({ type, mesh, z, x: lane, active: true })
-      }
-
-      // Traffic Auto-Rickshaws & VIP Road Cows!
-      for (let z = -95; z > -RACE_LENGTH_METERS + 70; z -= 68) {
-        const lane = LANE_POSITIONS[Math.floor(Math.random() * 3)]
-        const isCow = Math.random() > 0.58
-        const mesh = isCow ? buildCow() : buildAutoRickshaw()
-        mesh.position.set(lane, 0, z)
-        scene.add(mesh)
-        obstacles.push({
-          kind: isCow ? 'cow' : 'auto',
-          mesh,
-          x: lane,
-          z,
-          baseSpeed: isCow ? 0 : 12 + Math.random() * 8,
-          clearedByHorn: false,
-          hit: false,
-        })
       }
     }
 
@@ -675,6 +696,7 @@ function SwachhKaleshGame({ city, onComplete }) {
     }
 
     function resetSimulation() {
+      clearInputs()
       sim.px = 0
       sim.pz = 0
       sim.speed = 0
@@ -701,8 +723,9 @@ function SwachhKaleshGame({ city, onComplete }) {
 
     resetSimulation()
 
-    // Keyboard controls
+    // Keyboard controls (ignore events while typing in forms/modals!)
     function onKeyDown(e) {
+      if (e.target?.closest?.('input, textarea, select, [contenteditable="true"]')) return
       const k = e.key.toLowerCase()
       if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) {
         if (controlRef.current.phase === 'racing' || controlRef.current.phase === 'countdown') {
@@ -714,6 +737,7 @@ function SwachhKaleshGame({ city, onComplete }) {
       if (k === 'w' || k === 'arrowup') inputRef.current.up = true
       if (k === 's' || k === 'arrowdown') inputRef.current.down = true
       if (k === 'shift') inputRef.current.drift = true
+      if (e.repeat) return
       if (k === ' ') inputRef.current.fireQueued = true
       if (k === 'h') inputRef.current.hornQueued = true
       if (k === 'r' && (controlRef.current.phase === 'racing' || controlRef.current.phase === 'finished')) {
@@ -933,10 +957,15 @@ function SwachhKaleshGame({ city, onComplete }) {
         if (sim.shake > 0) sim.shake = Math.max(0, sim.shake - dt * 2.5)
         if (sim.rivalStun > 0) sim.rivalStun = Math.max(0, sim.rivalStun - dt)
 
-        // Speed & acceleration (auto-cruise slightly forward so beginners feel instant momentum!)
-        const maxSpeed = sim.chaiTime > 0 ? 64 : 42
-        const accel = inputRef.current.up ? 48 : inputRef.current.down ? -55 : 26
-        sim.speed = THREE.MathUtils.clamp(sim.speed + accel * dt, 10, maxSpeed)
+        // Speed & acceleration: coasting caps at 26 m/s so AFK loses; pressing W/↑ hits 44 m/s (64 w/ Chai)!
+        const cruiseCap = inputRef.current.up ? 44 : 26
+        const maxSpeed = sim.chaiTime > 0 ? 64 : cruiseCap
+        const accel = inputRef.current.up ? 50 : inputRef.current.down ? -55 : 18
+        if (sim.speed > maxSpeed && !inputRef.current.down) {
+          sim.speed = Math.max(maxSpeed, sim.speed - 16 * dt)
+        } else {
+          sim.speed = THREE.MathUtils.clamp(sim.speed + accel * dt, 10, maxSpeed)
+        }
 
         // Steering (inverted during Nimbu Mirchi trap!)
         const steerSign = sim.invertTime > 0 ? -1 : 1
@@ -967,8 +996,8 @@ function SwachhKaleshGame({ city, onComplete }) {
           w.rotation.x -= sim.speed * dt * 0.65
         })
 
-        // Rival bot pacing & weaving
-        const rivalBase = sim.rivalStun > 0 ? 11 : 32 + Math.sin(sim.elapsed * 0.6) * 4.5
+        // Rival bot pacing & weaving (~38.5 m/s average — beats coasting AFK, fair to active drivers!)
+        const rivalBase = sim.rivalStun > 0 ? 11 : 38.5 + Math.sin(sim.elapsed * 0.65) * 3.5
         sim.rivalZ -= rivalBase * dt
         sim.rivalX = Math.sin(sim.elapsed * 0.85) * 5.2
         rival.position.set(sim.rivalX, 0, sim.rivalZ)
@@ -1012,16 +1041,22 @@ function SwachhKaleshGame({ city, onComplete }) {
           }
         }
 
-        // Update projectiles (can blast rival buggy OR clear traffic autos ahead!)
+        // Update projectiles with swept segment collision (prevents fast-shot tunneling!)
         for (let i = projectiles.length - 1; i >= 0; i--) {
           const pr = projectiles[i]
+          const prevZ = pr.z
           pr.z -= 95 * dt
           pr.life -= dt
           pr.mesh.position.set(pr.x, 1.4, pr.z)
           pr.mesh.rotation.y += dt * 16
 
+          const minSegZ = Math.min(prevZ, pr.z)
+          const maxSegZ = Math.max(prevZ, pr.z)
+          const overlapsSegment = (targetZ, pad) =>
+            targetZ >= minSegZ - pad && targetZ <= maxSegZ + pad
+
           let hitSomething = false
-          if (Math.abs(pr.x - sim.rivalX) < 3.0 && Math.abs(pr.z - sim.rivalZ) < 4.5) {
+          if (Math.abs(pr.x - sim.rivalX) < 3.0 && overlapsSegment(sim.rivalZ, 3.0)) {
             sim.rivalStun = 2.4
             sim.challans += 1
             sim.score += 150
@@ -1031,7 +1066,7 @@ function SwachhKaleshGame({ city, onComplete }) {
           } else {
             for (const obs of obstacles) {
               if (!obs.hit && !obs.clearedByHorn && obs.kind === 'auto') {
-                if (Math.abs(pr.x - obs.x) < 2.6 && Math.abs(pr.z - obs.z) < 3.6) {
+                if (Math.abs(pr.x - obs.x) < 2.6 && overlapsSegment(obs.z, 2.4)) {
                   obs.hit = true
                   obs.mesh.visible = false
                   sim.challans += 1
@@ -1138,11 +1173,11 @@ function SwachhKaleshGame({ city, onComplete }) {
             challansLanded: sim.challans,
             timeSeconds: sim.elapsed,
           }
+          clearInputs()
           controlRef.current.phase = 'finished'
           setPhase('finished')
           setResult(raceResult)
-          if (wonRace) playDholCelebration()
-          else playGaadiChime()
+          if (!wonRace) playGaadiChime()
           finishCbRef.current?.(city.id, raceResult)
         }
 
@@ -1366,7 +1401,9 @@ function SwachhKaleshGame({ city, onComplete }) {
             </span>
           </div>
           <p className="mt-2 max-w-md text-xs font-bold text-cream/90">
-            XP &amp; Cleanliness added to {city.name}! Check the map &amp; leaderboard below.
+            {result.score <= 0 && !result.wonRace && result.bagsCollected === 0 && result.challansLanded === 0
+              ? 'Hold W / ↑ to accelerate, grab bags & fire E-Challans next run to earn XP!'
+              : `XP & Cleanliness added to ${city.name}! Check the map & leaderboard below.`}
           </p>
           <button
             type="button"
@@ -1386,6 +1423,7 @@ function SwachhKaleshGame({ city, onComplete }) {
           ['SHIFT', 'Drift'],
           ['SPACE', 'E-Challan'],
           ['H', 'Horn'],
+          ['R', 'Restart'],
         ].map(([key, label]) => (
           <span
             key={key}
@@ -1407,15 +1445,15 @@ function SwachhKaleshGame({ city, onComplete }) {
 
       {/* Mobile Touch Controls Bar — sits cleanly BELOW canvas wrapper so buttons never touch minimap */}
       {phase === 'racing' && (
-        <div className="flex items-center justify-between gap-2 border-t-2 border-saffron/40 bg-slate-950 px-3 py-2.5 md:hidden">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t-2 border-saffron/40 bg-slate-950 px-3 py-2.5 md:hidden">
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onPointerDown={() => triggerTouch('left', true)}
               onPointerUp={() => triggerTouch('left', false)}
               onPointerLeave={() => triggerTouch('left', false)}
               onPointerCancel={() => triggerTouch('left', false)}
-              className="cursor-pointer rounded-xl border-2 border-ink bg-white px-5 py-2.5 text-base font-black text-ink shadow-[2px_2px_0_#111] active:bg-saffron"
+              className="cursor-pointer rounded-xl border-2 border-ink bg-white px-4 py-2.5 text-base font-black text-ink shadow-[2px_2px_0_#111] active:bg-saffron"
             >
               ◀
             </button>
@@ -1425,23 +1463,43 @@ function SwachhKaleshGame({ city, onComplete }) {
               onPointerUp={() => triggerTouch('right', false)}
               onPointerLeave={() => triggerTouch('right', false)}
               onPointerCancel={() => triggerTouch('right', false)}
-              className="cursor-pointer rounded-xl border-2 border-ink bg-white px-5 py-2.5 text-base font-black text-ink shadow-[2px_2px_0_#111] active:bg-saffron"
+              className="cursor-pointer rounded-xl border-2 border-ink bg-white px-4 py-2.5 text-base font-black text-ink shadow-[2px_2px_0_#111] active:bg-saffron"
             >
               ▶
             </button>
+            <button
+              type="button"
+              onPointerDown={() => triggerTouch('drift', true)}
+              onPointerUp={() => triggerTouch('drift', false)}
+              onPointerLeave={() => triggerTouch('drift', false)}
+              onPointerCancel={() => triggerTouch('drift', false)}
+              className="cursor-pointer rounded-xl border-2 border-ink bg-amber-300 px-3 py-2.5 text-xs font-black text-ink shadow-[2px_2px_0_#111] active:scale-95"
+            >
+              ⚡ Drift
+            </button>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onPointerDown={() => triggerTouch('down', true)}
+              onPointerUp={() => triggerTouch('down', false)}
+              onPointerLeave={() => triggerTouch('down', false)}
+              onPointerCancel={() => triggerTouch('down', false)}
+              className="cursor-pointer rounded-xl border-2 border-ink bg-red-500 px-3 py-2.5 text-xs font-black text-white shadow-[2px_2px_0_#111] active:scale-95"
+            >
+              🛑 Brake
+            </button>
             <button
               type="button"
               onClick={() => triggerAction('fireQueued')}
-              className="cursor-pointer rounded-xl border-2 border-ink bg-sky-400 px-3.5 py-2.5 text-xs font-black text-ink shadow-[2px_2px_0_#111] active:scale-95"
+              className="cursor-pointer rounded-xl border-2 border-ink bg-sky-400 px-3 py-2.5 text-xs font-black text-ink shadow-[2px_2px_0_#111] active:scale-95"
             >
               🩴 Fire
             </button>
             <button
               type="button"
               onClick={() => triggerAction('hornQueued')}
-              className="cursor-pointer rounded-xl border-2 border-ink bg-saffron px-3.5 py-2.5 text-xs font-black text-ink shadow-[2px_2px_0_#111] active:scale-95"
+              className="cursor-pointer rounded-xl border-2 border-ink bg-saffron px-3 py-2.5 text-xs font-black text-ink shadow-[2px_2px_0_#111] active:scale-95"
             >
               📯 Horn
             </button>

@@ -295,23 +295,24 @@ function LeaderboardPanel({
                   return (
                     <tr
                       key={entry.id}
-                      tabIndex={0}
-                      role="button"
-                      aria-label={`Inspect ${entry.name}, rank ${index + 1}`}
                       onClick={() => onSelectCity(entry.id)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault()
-                          onSelectCity(entry.id)
-                        }
-                      }}
-                      className={`cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-saffron ${
+                      className={`cursor-pointer transition-colors ${
                         isSelected ? 'bg-emerald-india/10' : 'hover:bg-cream'
                       }`}
                     >
                       <td className="py-2.5 pr-3 font-black">{MEDALS[index] || `#${index + 1}`}</td>
                       <td className="py-2.5 px-3">
-                        <div className="font-black text-ink">{entry.name}</div>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            onSelectCity(entry.id)
+                          }}
+                          className="cursor-pointer text-left font-black text-ink hover:text-emerald-india focus-visible:outline-2 focus-visible:outline-saffron rounded"
+                          aria-label={`Inspect ${entry.name}, rank ${index + 1}`}
+                        >
+                          {entry.name}
+                        </button>
                         <div className="text-[11px] text-ink/60">{entry.state}</div>
                       </td>
                       <td className="py-2.5 px-3">

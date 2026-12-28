@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { playChallanStamp, playDholCelebration, playFail, playSuccess } from '../services/soundEngine'
+import { useEffect, useRef, useState } from 'react'
+import { playChallanStamp, playFail, playSuccess } from '../services/soundEngine'
 
 const CIVIC_SCENARIOS = [
   {
@@ -52,53 +52,213 @@ const CIVIC_SCENARIOS = [
     goodQuip: 'Indore mastery unlocked — 100% segregation FTW! 🏆',
     badQuip: 'Secretly dumping outside the city only shifts garbage mountains!',
   },
+  {
+    q: 'Your neighbor sweeps dry fallen leaves into a pile and lights a match at 7 AM. How should you intervene?',
+    options: [
+      { label: 'Put it out & mulch leaves into a colony compost pit — burning spikes PM2.5!', ok: true },
+      { label: 'Add old plastic bags so the leaf fire burns faster', ok: false },
+      { label: 'Sweep the ashes into the storm drain before the ward inspector arrives', ok: false },
+    ],
+    goodQuip: 'Zero smoke + free black gold garden compost! 🌱',
+    badQuip: 'Open leaf/plastic burning chokes lungs & clogs storm drains!',
+  },
+  {
+    q: 'A friend spits paan/gutkha stain onto a freshly painted flyover pillar. What’s the civic-first fix?',
+    options: [
+      { label: 'Call them out firmly, carry a waste pouch, and support spot-fine enforcement', ok: true },
+      { label: 'Spit on the opposite pillar so the pattern looks symmetrical', ok: false },
+      { label: 'Tape newspaper over the stain and walk away fast', ok: false },
+    ],
+    goodQuip: 'Mohalla wall stayed spotless — street respect +100! 🎨',
+    badQuip: 'Public spitting damages landmarks and spreads disease!',
+  },
+  {
+    q: 'Your family’s 6-year-old charger, tangled earphones, and cracked power bank are lying in a drawer. Best disposal?',
+    options: [
+      { label: 'Drop at an authorized E-Waste / Municipal RRR collection center', ok: true },
+      { label: 'Toss inside the Green Wet Bin so it goes away quickly', ok: false },
+      { label: 'Leave it outside the gate hoping stray dogs play with it', ok: false },
+    ],
+    goodQuip: 'Copper & lithium safely recovered instead of poisoning soil! 🔌',
+    badQuip: 'E-waste leaks lead and lithium when dumped with household garbage!',
+  },
+  {
+    q: 'At a crowded railway station, the dustbin near your coach is overflowing. What do real Swachh travelers do?',
+    options: [
+      { label: 'Hold wrapper in your bag until the next bin or RRR kiosk', ok: true },
+      { label: 'Drop it onto the tracks because a train will blow it away', ok: false },
+      { label: 'Tuck your wrapper under the waiting-bench seat cleanly', ok: false },
+    ],
+    goodQuip: 'Carry-your-trash swagger — station master approves! 🚆',
+    badQuip: 'Track litter clogs railway drains and attracts rodents!',
+  },
+  {
+    q: 'A sabzi vendor still hands out paper-thin single-use polythene bags (<120 microns). Smartest customer habit?',
+    options: [
+      { label: 'Bring your own cloth jhola and politely refuse single-use polythene', ok: true },
+      { label: 'Ask for 4 extra polythene bags so your tomatoes stay cushioned', ok: false },
+      { label: 'Dump the torn polythene into the roadside cattle trough', ok: false },
+    ],
+    goodQuip: 'Jhola gang wins — cows & drains both saved! 🛍️💚',
+    badQuip: 'Stray cattle swallow thin polythene and storm drains jam!',
+  },
+  {
+    q: 'Your colony has 40 flats generating 30 kg of kitchen peels daily. What cuts garbage truck trips in half?',
+    options: [
+      { label: 'Set up an on-site society aerobic composter or biogas unit for garden manure', ok: true },
+      { label: 'Flush kitchen scraps down the kitchen sink pipe with extra water', ok: false },
+      { label: 'Double-bag wet waste in black plastic and hide behind the transformer', ok: false },
+    ],
+    goodQuip: 'Decentralized composting turned waste into society garden gold! 🌻',
+    badQuip: 'Flushing food waste chokes sewage lines and breeds black spots!',
+  },
+  {
+    q: 'After a local Ganesh/Durga festival, families ask how to protect the city river during visarjan. Best guide?',
+    options: [
+      { label: 'Use natural clay eco-idols & municipal artificial immersion tanks + compost garlands', ok: true },
+      { label: 'Dump POP idols + plastic decorations straight into the drinking water lake', ok: false },
+      { label: 'Pour bleach into the river after immersion to make it look clear', ok: false },
+    ],
+    goodQuip: 'Clean riverfront + festive devotion in harmony! 🌊🙏',
+    badQuip: 'POP paints & plastic garlands suffocate aquatic life!',
+  },
+  {
+    q: 'You spot a municipal Safaimitra cleaning an open drain without gloves, boots, or safety harness. Right citizen action?',
+    options: [
+      { label: 'Escalate on Swachhata App demanding PPE gear & mechanized suction machines', ok: true },
+      { label: 'Tip ₹10 and ask them to work faster before traffic builds', ok: false },
+      { label: 'Ignore it because drain cleaning is supposed to be risky', ok: false },
+    ],
+    goodQuip: 'Dignity & zero manual scavenging — Swachh Survekshan priority #1! 🦺',
+    badQuip: 'Safety gear & machines protect Safaimitra lives — never accept unsafe work!',
+  },
+  {
+    q: 'You are renovating a bathroom and have 6 sacks of broken tiles & cement rubble (C&D waste). Where should they go?',
+    options: [
+      { label: 'Call the municipal C&D (Construction & Demolition) pickup helpline', ok: true },
+      { label: 'Dump them beside the park footpath at 2 AM in the dark', ok: false },
+      { label: 'Mix rubble into the colony’s daily Green Wet Waste cart', ok: false },
+    ],
+    goodQuip: 'Rubble recycled into paver blocks instead of blocking sidewalks! 🧱',
+    badQuip: 'Dumping rubble creates dust pollution and jams garbage compactors!',
+  },
+  {
+    q: 'Used Band-Aids, sanitary pads, and expired ointment tubes come from home daily. How must they be handed to the Gaadi?',
+    options: [
+      { label: 'Wrap tightly in newspaper, mark with a red dot, and drop in Domestic Hazardous', ok: true },
+      { label: 'Toss loosely into the Blue Dry Bin with newspapers and plastic bottles', ok: false },
+      { label: 'Flush everything down the toilet so nobody sees it', ok: false },
+    ],
+    goodQuip: 'Respectful, safe wrapping keeps waste workers protected! ❤️',
+    badQuip: 'Unwrapped sanitary waste contaminates recyclables and blocks sewer pipes!',
+  },
+  {
+    q: 'What does a municipal "RRR Center" (Reduce, Reuse, Recycle) in Swachh Survekshan let citizens do?',
+    options: [
+      { label: 'Donate clean old clothes, books, toys & e-waste for reuse instead of landfilling', ok: true },
+      { label: 'Honk three times at traffic lights for free chai', ok: false },
+      { label: 'Burn mixed trash faster inside a giant steel drum', ok: false },
+    ],
+    goodQuip: 'RRR mastery — one citizen’s extra books become another’s library! 📚',
+    badQuip: 'RRR stands for Reduce, Reuse, Recycle — keeping usable goods out of landfills!',
+  },
+  {
+    q: 'A car in front of you rolls down its window and tosses an empty water bottle onto the road. Best response?',
+    options: [
+      { label: 'Safe horn signal, note plate/report via Swachhata portal, and never litter yourself', ok: true },
+      { label: 'Toss your own chips packet out too so you match their energy', ok: false },
+      { label: 'Stop your car in the middle of the highway to argue for 20 minutes', ok: false },
+    ],
+    goodQuip: 'Road discipline + zero road rage! Traffic uncle salutes! 🫡',
+    badQuip: 'Copying litterers or blocking traffic makes highways dirtier and unsafe!',
+  },
+  {
+    q: 'Your greasy, cheese-soaked pizza box arrives after Friday movie night. Which bin actually accepts the oily cardboard?',
+    options: [
+      { label: 'Tear clean lid for Dry Blue Bin; put food-soaked bottom into Wet/Compost Bin', ok: true },
+      { label: 'Toss the whole cheese-soaked box into Dry Recycling to ruin paper bales', ok: false },
+      { label: 'Throw it onto the neighbor’s terrace because pizza smells nice', ok: false },
+    ],
+    goodQuip: 'Pro-level segregation! Zero contaminated paper bales! 🍕♻️',
+    badQuip: 'Grease ruins clean paper recycling batches — keep dry paper oil-free!',
+  },
 ]
+
+function shuffleArray(list) {
+  const arr = [...list]
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[arr[i], arr[j]] = [arr[j], arr[i]]
+  }
+  return arr
+}
+
+function buildShuffledDeck() {
+  return shuffleArray(CIVIC_SCENARIOS)
+    .slice(0, 5)
+    .map((item) => ({
+      ...item,
+      options: shuffleArray(item.options),
+    }))
+}
 
 // Hinglish Nukkad Natak Rapid-Fire Civic Show inside the Municipal & School Hub!
 function DilemmaCard({ city, onChoose }) {
   const [phase, setPhase] = useState('intro')
+  const [deck, setDeck] = useState(() => buildShuffledDeck())
   const [index, setIndex] = useState(0)
   const [score, setScore] = useState(0)
   const [correct, setCorrect] = useState(0)
   const [timeLeft, setTimeLeft] = useState(30)
   const [quip, setQuip] = useState(null)
+  const [isAdvancing, setIsAdvancing] = useState(false)
+  const advanceTimerRef = useRef(null)
 
   useEffect(() => {
-    if (phase !== 'playing') return undefined
+    return () => clearTimeout(advanceTimerRef.current)
+  }, [])
+
+  useEffect(() => {
+    if (phase !== 'playing' || isAdvancing) return undefined
     const id = setInterval(() => {
       setTimeLeft((t) => (t <= 1 ? 0 : t - 1))
     }, 1000)
     return () => clearInterval(id)
-  }, [phase])
+  }, [phase, isAdvancing])
 
   useEffect(() => {
-    if (phase === 'playing' && timeLeft === 0) {
+    if (phase === 'playing' && timeLeft === 0 && !isAdvancing) {
       finish(correct, score)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [timeLeft, phase])
+  }, [timeLeft, phase, isAdvancing])
 
   function start() {
+    clearTimeout(advanceTimerRef.current)
     playChallanStamp()
+    setDeck(buildShuffledDeck())
     setIndex(0)
     setScore(0)
     setCorrect(0)
     setTimeLeft(30)
     setQuip(null)
+    setIsAdvancing(false)
     setPhase('playing')
   }
 
   function finish(finalCorrect, finalScore) {
+    clearTimeout(advanceTimerRef.current)
+    setIsAdvancing(false)
     setPhase('done')
-    if (finalCorrect >= 4) playDholCelebration()
     onChoose(city.id, {
       correctCount: finalCorrect,
-      total: CIVIC_SCENARIOS.length,
+      total: deck.length,
       score: finalScore,
     })
   }
 
   function answer(isOk, scenario) {
+    if (isAdvancing) return
     const nextCorrect = isOk ? correct + 1 : correct
     const nextScore = isOk ? score + 100 : score
     if (isOk) {
@@ -111,15 +271,20 @@ function DilemmaCard({ city, onChoose }) {
 
     setCorrect(nextCorrect)
     setScore(nextScore)
+    setIsAdvancing(true)
 
-    if (index + 1 >= CIVIC_SCENARIOS.length) {
-      finish(nextCorrect, nextScore)
-    } else {
-      setIndex(index + 1)
-    }
+    clearTimeout(advanceTimerRef.current)
+    advanceTimerRef.current = setTimeout(() => {
+      setIsAdvancing(false)
+      if (index + 1 >= deck.length) {
+        finish(nextCorrect, nextScore)
+      } else {
+        setIndex((i) => i + 1)
+      }
+    }, 850)
   }
 
-  const current = CIVIC_SCENARIOS[index]
+  const current = deck[index]
 
   return (
     <div className="flex min-h-[380px] flex-col justify-center bg-gradient-to-br from-emerald-50 via-cream to-amber-50 p-5 sm:p-6">
@@ -150,7 +315,7 @@ function DilemmaCard({ city, onChoose }) {
         <div className="mx-auto w-full max-w-xl">
           <div className="mb-3 flex items-center justify-between text-xs font-black">
             <span className="rounded-lg border-2 border-ink bg-white px-3 py-1 text-ink">
-              Scene {index + 1}/{CIVIC_SCENARIOS.length} · Score {score}
+              Scene {index + 1}/{deck.length} · Score {score}
             </span>
             <span
               className={`rounded-lg border-2 border-ink px-3 py-1 ${
@@ -178,8 +343,9 @@ function DilemmaCard({ city, onChoose }) {
                 <button
                   key={opt.label}
                   type="button"
+                  disabled={isAdvancing}
                   onClick={() => answer(opt.ok, current)}
-                  className="cursor-pointer rounded-xl border-2 border-ink bg-cream p-3 text-left text-xs font-black text-ink shadow-[3px_3px_0_#111] transition-transform hover:-translate-y-0.5 hover:bg-saffron"
+                  className="cursor-pointer rounded-xl border-2 border-ink bg-cream p-3 text-left text-xs font-black text-ink shadow-[3px_3px_0_#111] transition-transform hover:-translate-y-0.5 hover:bg-saffron disabled:cursor-wait disabled:opacity-70"
                 >
                   {opt.label}
                 </button>
@@ -195,7 +361,7 @@ function DilemmaCard({ city, onChoose }) {
             {correct > 0 ? 'Nukkad Show Complete!' : '0 Right Answers — Try Again!'}
           </span>
           <h3 className="mt-3 text-3xl font-black text-emerald-india">
-            {correct}/{CIVIC_SCENARIOS.length} Right · {score} pts!
+            {correct}/{deck.length} Right · {score} pts!
           </h3>
           {quip && (
             <p className="mt-1.5 text-xs font-black text-ink/75">🎤 {quip.text}</p>

@@ -14,7 +14,7 @@ const INSTRUCTIONS = {
     goal: 'Beat the red litter-buggy to the 1200m finish line while collecting bags & firing ₹500 E-Challans!',
     controls: [
       'Desktop: A / D or ← / → steer (SHIFT drifts), W / S speed, SPACE throws E-Challan, H honks VIP cows, R restarts.',
-      'Mobile: Use the ◀ ▶ 🩴 Fire 📯 Horn touch bar below the road.',
+      'Mobile: Use the ◀ ▶ ⚡ Drift 🛑 Brake 🩴 Fire 📯 Horn touch bar below the road.',
       'Pickups & Traps: ☕ Garam Chai (+55% speed), 🩴 +2 E-Challan ammo, 🍋 Nimbu Mirchi (inverts steer!), 🫗 Pichkari Splat (blocks view!).',
       'Watch yellow (Autos) & white (Cows) icons on the bottom-right GPS radar!',
     ],
@@ -24,7 +24,7 @@ const INSTRUCTIONS = {
     goal: 'Reach 100% route progress in 30s while obeying every traffic light and fining litterers!',
     controls: [
       'Hold DRIVE (or W / ↑) on GREEN; release on RED before the zebra line (0.25s grace window!).',
-      'Clean RED stops earn +30 Civic Bonus; jumping a RED light costs -40 pts and breaks your combo!',
+      'Clean RED stops earn +30 Civic Bonus; jumping RED costs -40 pts, stalls the van, and 3 violations suspend your patrol (0 XP)!',
       'Press H or tap 📯 Horn during RED lights to salute crossing VIP cows (+20 pts), and tap red violator icons for ₹500 E-Challans!',
     ],
   },
@@ -41,8 +41,8 @@ const INSTRUCTIONS = {
     title: 'How to Play — Gaadiwala Aaya!',
     goal: 'Sort falling household bags in a 22s shift before they spill on the street!',
     controls: [
-      'Tap the 3 bin buttons or press Keys 1 / 2 / 3 to catch & sort the yellow-highlighted lowest falling bag (moves your truck automatically!).',
-      '🟢 Key 1 / Wet Waste: Banana peels, tea leaves, kitchen scraps. 🔵 Key 2 / Dry Waste: Milk pouches, cardboard. 🔴 Key 3 / Hazardous: Batteries, medicines, glass.',
+      'Tap a bin button (or press 1 / 2 / 3), OR steer the truck with A / D / ← / → + SPACE / ENTER. Tap any falling bag to target it first!',
+      '🟢 Key 1 / Wet Waste: Peels, tea leaves, food, flowers. 🔵 Key 2 / Dry Waste: Pouches, cardboard, cans, bottles. 🔴 Key 3 / Hazardous: Batteries, meds, e-waste, glass.',
       'Build combos up to x8! Spilling a bag on the street costs -15 pts and resets your combo.',
     ],
   },
@@ -50,16 +50,16 @@ const INSTRUCTIONS = {
     title: 'How to Play — Nala Safai Rush',
     goal: 'Keep all 4 storm drains left of the 40% dashed Clear Line when the 20s monsoon ends!',
     controls: [
-      'Monsoon rain refills every drain in real time — watch the rising flood meter.',
-      'Rapidly CLICK / TAP drains to suction-blast blockage down by -28% per tap.',
-      'Prioritize Critical (75%+) drains first to stop waterlogging.',
+      'Monsoon rain refills every drain in real time — don’t let drains overflow at 95%+ or Street Flood Damage hits 100%!',
+      'Rapidly CLICK / TAP drains to suction-blast blockage (-28%) and lower Street Flood (-3%).',
+      'Prioritize Critical / Overflowing drains first to stop waterlogging.',
     ],
   },
   dilemma: {
     title: 'How to Play — Swachh Tamasha',
-    goal: 'Outsmart 5 classic desi mohalla excuses on the Nukkad Natak stage inside 30 seconds!',
+    goal: 'Outsmart 5 shuffled desi mohalla excuses from an 18-scene deck inside 30 seconds!',
     controls: [
-      'Pick the real Swachh Survekshan action over mohalla jugaad across 3 realistic choices.',
+      'Pick the real Swachh Survekshan action over mohalla jugaad across 3 shuffled choices.',
       'Each right answer awards +100 pts, Civic Sense, and funny host commentary!',
     ],
   },

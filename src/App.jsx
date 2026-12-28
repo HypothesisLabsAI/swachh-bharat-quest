@@ -26,6 +26,7 @@ import {
 } from './engine/progressionEngine'
 import {
   getStoredSession,
+  isAuthTransitionInProgress,
   logoutUser,
   recoverSessionFromFirebaseUser,
   sanitizeText,
@@ -175,11 +176,12 @@ function App() {
   userLeaderboardRef.current = userLeaderboard
   const [leaderboardMode, setLeaderboardMode] = useState('local')
   const [pendingEvents, setPendingEvents] = useState(() => {
-    const loaded = loadPendingEvents()
+    const loaded = loadPendingEvents(initialScope)
     return initialSessionRef.current?.cityId
       ? loaded.filter((ev) => ev.cityId === initialSessionRef.current.cityId)
       : loaded
   })
+  const [pendingScope, setPendingScope] = useState(initialScope)
   const pendingEventsRef = useRef(pendingEvents)
   pendingEventsRef.current = pendingEvents
   const [isSyncing, setIsSyncing] = useState(false)
@@ -187,16 +189,33 @@ function App() {
   const [syncMessage, setSyncMessage] = useState('')
   const activePlayableCityId = sessionUser?.cityId || selectedCityId
   const lastHurdleSeenRef = useRef('')
+  const shakeTimerRef = useRef(null)
+  const bannerTimerRef = useRef(null)
+  const confettiTimerRef = useRef(null)
+  const popupTimersRef = useRef([])
 
   function buildCityFromSession(session) {
-    return buildCustomCity({
+    const fallbackCoords = normalizeCoordinates(
+      leaderboardEntriesRef.current[session.cityId]?.coordinates,
+    )
+    const lat = Number.isFinite(session.cityLat)
+      ? session.cityLat
+      : fallbackCoords?.[0] ?? 22.5
+    const lng = Number.isFinite(session.cityLng)
+      ? session.cityLng
+      : fallbackCoords?.[1] ?? 79.0
+    const built = buildCustomCity({
       name: session.cityName || session.cityId,
       state: session.cityState || 'India',
       nickname: session.cityNickname || 'Swachh City',
-      lat: Number.isFinite(session.cityLat) ? session.cityLat : 22.5,
-      lng: Number.isFinite(session.cityLng) ? session.cityLng : 79.0,
+      lat,
+      lng,
       landmark: session.landmarkName || `${session.cityName} Heritage Square`,
     })
+    return {
+      ...built,
+      id: session.cityId || built.id,
+    }
   }
 
   function switchAccountScope(nextSession, boardEntries = leaderboardEntriesRef.current) {
@@ -260,15 +279,19 @@ function App() {
 
     const unsubAuth = watchAuthState(async (fbUser) => {
       if (!active) return
+      if (isAuthTransitionInProgress()) return
       const currentSession = sessionUserRef.current
 
       if (!fbUser) {
         if (currentSession?.mode === 'firebase') {
+          savePendingEvents([], currentSession.uid)
+          setPendingEvents([])
+          setPendingScope('guest')
+          sessionUserRef.current = null
+          setSessionUser(null)
+          switchAccountScope(null, leaderboardEntriesRef.current)
           await logoutUser()
           if (!active) return
-          setSessionUser(null)
-          setPendingEvents([])
-          switchAccountScope(null, leaderboardEntriesRef.current)
         }
         ensureAnonymousPlayer()
           .then((info) => {
@@ -282,11 +305,14 @@ function App() {
 
       if (fbUser.isAnonymous) {
         if (currentSession?.mode === 'firebase') {
+          savePendingEvents([], currentSession.uid)
+          setPendingEvents([])
+          setPendingScope('guest')
+          sessionUserRef.current = null
+          setSessionUser(null)
+          switchAccountScope(null, leaderboardEntriesRef.current)
           await logoutUser()
           if (!active) return
-          setSessionUser(null)
-          setPendingEvents([])
-          switchAccountScope(null, leaderboardEntriesRef.current)
         }
         setPlayer({
           uid: fbUser.uid,
@@ -302,16 +328,26 @@ function App() {
         currentSession.mode !== 'firebase' ||
         currentSession.uid !== fbUser.uid
       ) {
-        const recovered = await recoverSessionFromFirebaseUser(fbUser)
+        const res = await recoverSessionFromFirebaseUser(fbUser)
         if (!active) return
-        if (recovered) {
+        if (res.status === 'ok' && res.session) {
+          const recovered = res.session
+          const savedUserQueue = loadPendingEvents(recovered.uid).filter(
+            (ev) => ev.cityId === recovered.cityId,
+          )
+          savePendingEvents(savedUserQueue, recovered.uid)
+          setPendingEvents(savedUserQueue)
+          setPendingScope(recovered.uid)
+          sessionUserRef.current = recovered
           setSessionUser(recovered)
-          setPendingEvents((prev) => prev.filter((ev) => ev.cityId === recovered.cityId))
           switchAccountScope(recovered, leaderboardEntriesRef.current)
           setSelectedCityId(recovered.cityId)
-        } else {
-          setSessionUser(null)
+        } else if (res.status === 'missing-profile') {
+          if (currentSession?.uid) savePendingEvents([], currentSession.uid)
           setPendingEvents([])
+          setPendingScope('guest')
+          sessionUserRef.current = null
+          setSessionUser(null)
           switchAccountScope(null, leaderboardEntriesRef.current)
         }
       }
@@ -356,8 +392,18 @@ function App() {
   }, [cityStates, stateScope, ownerScope])
 
   useEffect(() => {
-    savePendingEvents(pendingEvents)
-  }, [pendingEvents])
+    if (pendingScope !== ownerScope) return
+    savePendingEvents(pendingEvents, pendingScope)
+  }, [pendingEvents, pendingScope, ownerScope])
+
+  useEffect(() => {
+    return () => {
+      clearTimeout(shakeTimerRef.current)
+      clearTimeout(bannerTimerRef.current)
+      clearTimeout(confettiTimerRef.current)
+      popupTimersRef.current.forEach((t) => clearTimeout(t))
+    }
+  }, [])
 
   useEffect(() => {
     setCityStates((prev) => hydrateCityStatesFromLeaderboard(prev, leaderboardEntries))
@@ -391,23 +437,31 @@ function App() {
   function spawnPopup(text, tone = 'good', top = '32%') {
     const id = ++vfxIdRef.current
     setPopups((prev) => [...prev, { id, text, tone, top }])
-    setTimeout(() => {
+    const tid = setTimeout(() => {
       setPopups((prev) => prev.filter((item) => item.id !== id))
+      popupTimersRef.current = popupTimersRef.current.filter((t) => t !== tid)
     }, 1500)
+    popupTimersRef.current.push(tid)
   }
 
   function triggerShake() {
+    clearTimeout(shakeTimerRef.current)
     setIsShaking(false)
     requestAnimationFrame(() => setIsShaking(true))
-    setTimeout(() => setIsShaking(false), 360)
+    shakeTimerRef.current = setTimeout(() => setIsShaking(false), 360)
   }
 
   function triggerCelebration(subtitle, title) {
     const id = ++vfxIdRef.current
+    clearTimeout(confettiTimerRef.current)
+    clearTimeout(bannerTimerRef.current)
     setConfettiBurstId(id)
     setBanner({ id, subtitle, title })
     playDholCelebration()
-    setTimeout(() => {
+    confettiTimerRef.current = setTimeout(() => {
+      setConfettiBurstId(0)
+    }, 1800)
+    bannerTimerRef.current = setTimeout(() => {
       setBanner((prev) => (prev?.id === id ? null : prev))
     }, 2600)
   }
@@ -514,11 +568,27 @@ function App() {
   }
 
   function handleAuthSuccess(session) {
-    const discardedCount = pendingEventsRef.current.filter(
-      (ev) => ev.cityId !== session.cityId,
-    ).length
-    setPendingEvents((prev) => prev.filter((ev) => ev.cityId === session.cityId))
+    const guestEvents = !sessionUserRef.current
+      ? pendingEventsRef.current
+      : loadPendingEvents('guest')
+    const matchingGuestEvents = guestEvents.filter((ev) => ev.cityId === session.cityId)
+    const discardedCount = guestEvents.length - matchingGuestEvents.length
+
+    savePendingEvents([], 'guest')
+    const existingUserQueue = loadPendingEvents(session.uid).filter(
+      (ev) => ev.cityId === session.cityId,
+    )
+    const mergedMap = new Map()
+    for (const ev of [...existingUserQueue, ...matchingGuestEvents]) {
+      mergedMap.set(ev.id, ev)
+    }
+    const mergedQueue = Array.from(mergedMap.values())
+    savePendingEvents(mergedQueue, session.uid)
+    setPendingEvents(mergedQueue)
+    setPendingScope(session.uid)
+
     switchAccountScope(session, leaderboardEntriesRef.current)
+    sessionUserRef.current = session
     setSessionUser(session)
     setShowAuthModal(false)
     setSelectedCityId(session.cityId)
@@ -534,13 +604,17 @@ function App() {
   }
 
   async function handleLogout() {
-    await logoutUser()
-    setSessionUser(null)
+    const prevScope = sessionUserRef.current?.uid || 'guest'
+    savePendingEvents([], prevScope)
     setPendingEvents([])
+    setPendingScope('guest')
+    sessionUserRef.current = null
+    setSessionUser(null)
     setSyncMessage('')
     setActiveGame('hub')
     switchAccountScope(null, leaderboardEntriesRef.current)
     setSelectedCityId('jaipur')
+    await logoutUser()
     playClick()
     spawnPopup('Logged out safely!', 'horn', '26%')
   }
@@ -701,7 +775,7 @@ function App() {
         (c) => c.name.toLowerCase() === (boardEntry.name || '').toLowerCase(),
       )
       const boardCoords = normalizeCoordinates(boardEntry.coordinates)
-      const previewCity = buildCustomCity({
+      const builtPreview = buildCustomCity({
         name: boardEntry.name || cityId,
         state: boardEntry.state || catalogMatch?.state || 'India',
         nickname: catalogMatch?.nickname || 'Swachh City',
@@ -709,6 +783,10 @@ function App() {
         lng: boardCoords ? boardCoords[1] : (catalogMatch?.lng ?? 79.0),
         landmark: catalogMatch?.landmark || `${boardEntry.name || cityId} Heritage Square`,
       })
+      const previewCity = {
+        ...builtPreview,
+        id: cityId,
+      }
       const basePreview = resetCityState(previewCity)
       const targetLevel = Math.max(basePreview.level || 1, boardEntry.level || 1)
       const hydratedPreview = {
@@ -782,18 +860,30 @@ function App() {
   async function handleSyncBatch() {
     const eventsSnapshot = pendingEventsRef.current
     if (!eventsSnapshot.length || isSyncingRef.current) return
-    if (isFirebaseConfigured && (!sessionUser || sessionUser.mode !== 'firebase')) {
+    const activeSession = sessionUserRef.current
+    if (isFirebaseConfigured && (!activeSession || activeSession.mode !== 'firebase')) {
       playClick()
       setShowAuthModal(true)
       return
     }
 
-    const eligibleEvents = sessionUser?.cityId
-      ? eventsSnapshot.filter((ev) => ev.cityId === sessionUser.cityId)
+    const startingUid = activeSession?.uid || null
+    const eligibleEvents = activeSession?.cityId
+      ? eventsSnapshot.filter((ev) => ev.cityId === activeSession.cityId)
       : eventsSnapshot
     const chunks = chunkMissionEvents(eligibleEvents, 25, 14000)
+    const droppedIds = new Set(
+      eventsSnapshot
+        .filter((ev) => {
+          const pts = Number(ev?.points)
+          const wrongCity = activeSession?.cityId && ev.cityId !== activeSession.cityId
+          return wrongCity || !Number.isFinite(pts) || pts <= 0
+        })
+        .map((ev) => ev.id),
+    )
+
     if (!chunks.length) {
-      setPendingEvents([])
+      setPendingEvents((prev) => prev.filter((ev) => !droppedIds.has(ev.id)))
       return
     }
 
@@ -809,13 +899,16 @@ function App() {
     try {
       for (const chunk of chunks) {
         const result = await flushMissionBatch({
-          uid: sessionUser?.uid || player?.uid,
-          sessionUser,
+          uid: activeSession?.uid || player?.uid,
+          sessionUser: activeSession,
           pendingEvents: chunk,
           cities: allBaseCities,
           currentEntries: runningEntries,
           currentUsers: runningUsers,
         })
+        if ((sessionUserRef.current?.uid || null) !== startingUid) {
+          return
+        }
         runningEntries = result.entries
         runningUsers = result.users
         totalSynced += result.syncedCount
@@ -824,14 +917,22 @@ function App() {
         const syncedIds = new Set(chunk.map((e) => e.id))
         setLeaderboardEntries(runningEntries)
         setUserLeaderboard(runningUsers)
-        setPendingEvents((prev) => prev.filter((ev) => !syncedIds.has(ev.id)))
+        setPendingEvents((prev) =>
+          prev.filter((ev) => !syncedIds.has(ev.id) && !droppedIds.has(ev.id)),
+        )
       }
 
+      if ((sessionUserRef.current?.uid || null) !== startingUid) {
+        return
+      }
       playSuccess(streak + 1)
       setSyncMessage(
         `Synced ${totalSynced} game${totalSynced === 1 ? '' : 's'} to City & Citizen rankings${lastMode === 'firebase' ? ' (Firebase)!' : ' (local preview).'}`,
       )
     } catch (err) {
+      if ((sessionUserRef.current?.uid || null) !== startingUid) {
+        return
+      }
       playFail()
       triggerShake()
       setSyncMessage(
@@ -848,6 +949,7 @@ function App() {
   function handleResetLocalBoard() {
     playClick()
     clearSavedCityStates(ownerScope)
+    savePendingEvents([], ownerScope)
     const reset = resetLocalLeaderboard(allBaseCities)
     setLeaderboardEntries(reset.entries)
     setUserLeaderboard(reset.users)
@@ -859,7 +961,7 @@ function App() {
   }
 
   return (
-    <div className={`min-h-screen bg-cream flex flex-col ${isShaking ? 'sbq-shake' : ''}`}>
+    <div className="min-h-screen bg-cream flex flex-col">
       <GameVfxOverlay popups={popups} confettiBurstId={confettiBurstId} banner={banner} />
 
       {showAuthModal && (
@@ -890,7 +992,7 @@ function App() {
       <main className="mx-auto w-full max-w-7xl flex-1 px-3 sm:px-6 pt-3 sm:pt-4 pb-8 flex flex-col gap-5">
         {/* ONE UNIFIED MULTI-GAME ARCADE WINDOW (city search now lives inside Register!) */}
         {selectedCity && (
-          <section className="overflow-hidden rounded-3xl border-[3px] border-ink bg-white shadow-[6px_6px_0_#1F2A24]">
+          <section className={`overflow-hidden rounded-3xl border-[3px] border-ink bg-white shadow-[6px_6px_0_#1F2A24] ${isShaking ? 'sbq-shake' : ''}`}>
             <div className="flex items-center justify-between gap-2 border-b-[3px] border-ink bg-ink px-3 py-2">
               <div
                 role="tablist"

@@ -26,11 +26,11 @@ Act as a patient, step-by-step coding mentor. The developer is a beginner buildi
 
 ## Current Status & Resume Point
 - **Last Updated:** 2026-12-28
-- **Active Branch:** `main` (Sprint 1 reliability, persistent/chunked sync queue, scoped multi-account isolation, auth recovery & error mapping, OSM search timeout, remote city coords, leaderboard clarity, and copy/a11y fixes completed).
+- **Active Branch:** `main` (Sprint 2 completed: auth transition lock & network error resilience, scoped pending queue, centralized dhol audio & section-scoped shake/confetti, input-guarded hotkeys, swept E-Challan collision & AFK-proof rival pacing in `Galli Race 3D`, 18 shuffled scenarios in `Swachh Tamasha`, Street Flood meter & animated rain in `Nala Safai Rush`, 3-strike red-light patrol in `Batti Tod Mat`, smooth rAF + 16 items + arrow/tap sorting in `Gaadiwala Aaya!`, and beacon+ring raycast in `Mera Shehar 3D`).
 - **Git State:** Clean on `main` — `.env.local` strictly gitignored, zero API keys or private credentials in Git history.
 - **Live Cloud Infrastructure:**
   - **Firebase Spark Plan project:** `swachh-bharat-quest` (`asia-south1` Mumbai, Auth `Email/Password` + `Anonymous`, `swachh-web`, `swachh-bharat-quest.vercel.app` Authorized Domain, final tightened `firestore.rules` published with `0` errors).
   - **Vercel Production (`https://swachh-bharat-quest.vercel.app/`):** Auto-deploys `main` with `Live · Firebase`, strict CSP, and P0–P3 features.
 - **Next Milestone / Sprints:**
-  - **Sprint 2:** Animated canvas litter-bug sprites & multi-city monuments in `Chappal & Challan`, unified Pause/Post-Round UX, and `Swachh Tamasha` / `Gaadiwala Aaya!` / `Nala Safai Rush` gameplay upgrades.
-  - **Sprint 3–4:** Custom user-uploaded Indian meme soundboard mixer, daily streaks & canvas scorecard share, automated CI tests (`node --test` / Vitest), and docs/release polish.
+  - **Sprint 3:** Animated canvas litter-bug sprites & multi-city monuments in `Chappal & Challan`, unified Pause/Post-Round summary UX, custom user-uploaded Indian meme soundboard mixer, daily streaks & canvas scorecard share.
+  - **Sprint 4:** Automated CI tests (`node --test` / Vitest) and final docs/release polish.

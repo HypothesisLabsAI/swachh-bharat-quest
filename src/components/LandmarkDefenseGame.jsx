@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import {
   playChallanStamp,
   playClick,
-  playDholCelebration,
   playFail,
   playSplash,
   playSuccess,
@@ -215,7 +214,6 @@ function LandmarkDefenseGame({ city, onComplete }) {
           }
           setResult(finalResult)
           setPhase('finished')
-          if (won) playDholCelebration()
           cbRef.current?.(city.id, finalResult)
         }
 
@@ -402,7 +400,7 @@ function LandmarkDefenseGame({ city, onComplete }) {
         ref={canvasRef}
         width={760}
         height={400}
-        className="aspect-[19/10] w-full cursor-crosshair bg-slate-900"
+        className="aspect-[19/10] w-full touch-none select-none cursor-crosshair bg-slate-900"
       />
 
       {phase === 'playing' && (

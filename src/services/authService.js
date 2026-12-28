@@ -5,7 +5,7 @@ import {
   signOut,
 } from 'firebase/auth'
 import { doc, getDoc, serverTimestamp, writeBatch } from 'firebase/firestore'
-import { auth, db, isFirebaseConfigured } from './firebase'
+import { auth, db, ensureAnonymousPlayer, isFirebaseConfigured } from './firebase'
 
 // Storage keys (never store plaintext passwords anywhere!)
 const USERS_DB_KEY = 'swachh-bharat-quest-users-v1'
@@ -15,6 +15,12 @@ const LOCKOUT_KEY = 'swachh-bharat-quest-auth-lock-v1'
 const PBKDF2_ITERATIONS = 120000
 const MAX_FAILED_ATTEMPTS = 5
 const LOCKOUT_MS = 30 * 1000 // 30-second cooldown after 5 wrong passwords
+
+let authTransitionDepth = 0
+
+export function isAuthTransitionInProgress() {
+  return authTransitionDepth > 0
+}
 
 // Strip ASCII control characters and trim whitespace to avoid noisy/unsafe inputs.
 export function sanitizeText(value = '', maxLen = 40) {
@@ -239,34 +245,42 @@ function userIdToFirebaseEmail(userId) {
 
 export async function recoverSessionFromFirebaseUser(fbUser) {
   if (!isFirebaseConfigured || !auth || !db || !fbUser || fbUser.isAnonymous) {
-    return null
+    return { status: 'missing-profile', session: null }
   }
   try {
     const profileSnap = await getDoc(doc(db, 'users', fbUser.uid))
     if (!profileSnap.exists()) {
       await signOut(auth).catch(() => {})
-      return null
+      return { status: 'missing-profile', session: null }
     }
     const data = profileSnap.data()
     if (!data?.userId || !data?.cityId || !data?.cityName) {
       await signOut(auth).catch(() => {})
-      return null
+      return { status: 'missing-profile', session: null }
     }
-    return saveSession({
-      uid: fbUser.uid,
-      userId: data.userId,
-      fullName: data.fullName || data.userId,
-      cityId: data.cityId,
-      cityName: data.cityName,
-      cityState: data.cityState || 'India',
-      cityLat: data.cityLat ?? null,
-      cityLng: data.cityLng ?? null,
-      cityNickname: data.cityNickname,
-      landmarkName: data.landmarkName,
-      mode: 'firebase',
-    })
-  } catch {
-    return null
+    return {
+      status: 'ok',
+      session: saveSession({
+        uid: fbUser.uid,
+        userId: data.userId,
+        fullName: data.fullName || data.userId,
+        cityId: data.cityId,
+        cityName: data.cityName,
+        cityState: data.cityState || 'India',
+        cityLat: data.cityLat ?? null,
+        cityLng: data.cityLng ?? null,
+        cityNickname: data.cityNickname,
+        landmarkName: data.landmarkName,
+        mode: 'firebase',
+      }),
+    }
+  } catch (err) {
+    if (err?.code === 'permission-denied') {
+      await signOut(auth).catch(() => {})
+      return { status: 'missing-profile', session: null }
+    }
+    // Transient network / offline error: keep local state intact until Firestore is reachable!
+    return { status: 'network-error', session: null }
   }
 }
 
@@ -311,66 +325,72 @@ export async function registerUser({
 
   // Firebase Auth path (salted scrypt managed by Firebase!)
   if (isFirebaseConfigured && auth && db) {
-    const authEmail = userIdToFirebaseEmail(cleanUserId)
-    const usernameRef = doc(db, 'usernames', cleanUserId)
-    const existing = await getDoc(usernameRef)
-    if (existing.exists()) {
-      throw new Error('That User ID is already taken. Try another one.')
-    }
-
-    let cred
+    authTransitionDepth += 1
     try {
-      cred = await createUserWithEmailAndPassword(auth, authEmail, password)
-    } catch (err) {
-      throw new Error(mapFirebaseAuthError(err, 'register'))
-    }
-    const uid = cred.user.uid
+      const authEmail = userIdToFirebaseEmail(cleanUserId)
+      const usernameRef = doc(db, 'usernames', cleanUserId)
+      const existing = await getDoc(usernameRef)
+      if (existing.exists()) {
+        throw new Error('That User ID is already taken. Try another one.')
+      }
 
-    // Atomically claim the unique username AND create the user profile in one batch.
-    // If anything fails (e.g. username race condition), roll back the Auth user cleanly!
-    try {
-      const batch = writeBatch(db)
-      batch.set(usernameRef, {
-        uid,
-        createdAt: serverTimestamp(),
-      })
-      batch.set(doc(db, 'users', uid), {
+      let cred
+      try {
+        cred = await createUserWithEmailAndPassword(auth, authEmail, password)
+      } catch (err) {
+        throw new Error(mapFirebaseAuthError(err, 'register'))
+      }
+      const uid = cred.user.uid
+
+      // Atomically claim the unique username AND create the user profile in one batch.
+      // If anything fails (e.g. username race condition), roll back the Auth user cleanly!
+      try {
+        const batch = writeBatch(db)
+        batch.set(usernameRef, {
+          uid,
+          createdAt: serverTimestamp(),
+        })
+        batch.set(doc(db, 'users', uid), {
+          uid,
+          userId: cleanUserId,
+          fullName: cleanName,
+          contactEmail: cleanEmail,
+          cityId,
+          cityName: cleanCityName,
+          cityState: cleanCityState,
+          cityLat: cityLat ?? null,
+          cityLng: cityLng ?? null,
+          cityNickname: sanitizeText(cityNickname || 'Swachh City', 40),
+          landmarkName: sanitizeText(landmarkName || `${cleanCityName} Heritage Square`, 60),
+          createdAt: serverTimestamp(),
+        })
+        await batch.commit()
+      } catch (err) {
+        await deleteUser(cred.user).catch(() => {})
+        await ensureAnonymousPlayer().catch(() => {})
+        if (err?.code === 'permission-denied') {
+          throw new Error('Selected city or User ID did not pass security validation. Please pick another.')
+        }
+        throw new Error('Could not reserve that User ID (it may have just been taken). Please try another.')
+      }
+
+      clearFailedLogins()
+      return saveSession({
         uid,
         userId: cleanUserId,
         fullName: cleanName,
-        contactEmail: cleanEmail,
         cityId,
         cityName: cleanCityName,
         cityState: cleanCityState,
-        cityLat: cityLat ?? null,
-        cityLng: cityLng ?? null,
-        cityNickname: sanitizeText(cityNickname || 'Swachh City', 40),
-        landmarkName: sanitizeText(landmarkName || `${cleanCityName} Heritage Square`, 60),
-        createdAt: serverTimestamp(),
+        cityLat,
+        cityLng,
+        cityNickname,
+        landmarkName,
+        mode: 'firebase',
       })
-      await batch.commit()
-    } catch (err) {
-      await deleteUser(cred.user).catch(() => {})
-      if (err?.code === 'permission-denied') {
-        throw new Error('Selected city or User ID did not pass security validation. Please pick another.')
-      }
-      throw new Error('Could not reserve that User ID (it may have just been taken). Please try another.')
+    } finally {
+      authTransitionDepth = Math.max(0, authTransitionDepth - 1)
     }
-
-    clearFailedLogins()
-    return saveSession({
-      uid,
-      userId: cleanUserId,
-      fullName: cleanName,
-      cityId,
-      cityName: cleanCityName,
-      cityState: cleanCityState,
-      cityLat,
-      cityLng,
-      cityNickname,
-      landmarkName,
-      mode: 'firebase',
-    })
   }
 
   // Local Mode path: Web Crypto PBKDF2-SHA256 + 16-byte random salt!
@@ -428,6 +448,7 @@ export async function loginUser({ userId, password }) {
   }
 
   if (isFirebaseConfigured && auth && db) {
+    authTransitionDepth += 1
     try {
       const cred = await signInWithEmailAndPassword(
         auth,
@@ -470,6 +491,8 @@ export async function loginUser({ userId, password }) {
         throw new Error(`Too many failed attempts. Account login locked for ${lock}s.`)
       }
       throw new Error(mapFirebaseAuthError(err, 'login'))
+    } finally {
+      authTransitionDepth = Math.max(0, authTransitionDepth - 1)
     }
   }
 

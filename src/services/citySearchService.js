@@ -141,9 +141,9 @@ export async function searchIndianCities(rawQuery) {
     return { results: localMatches, source: 'directory' }
   }
 
-  // Check localStorage cache before calling Nominatim
+  // Check localStorage cache before calling Nominatim (guard Object.prototype keys like "constructor")
   const cache = readSearchCache()
-  if (cache[lower]) {
+  if (Object.hasOwn(cache, lower) && Array.isArray(cache[lower])) {
     return { results: cache[lower], source: 'cache' }
   }
 

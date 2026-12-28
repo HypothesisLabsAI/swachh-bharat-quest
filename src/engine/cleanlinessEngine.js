@@ -24,6 +24,14 @@ export const KACHRA_GAADI_ITEMS = [
   { id: 'expired-meds', name: 'Expired Medicine', icon: '💊', bin: 'hazardous', tip: 'Medicines contaminate water — use Hazardous.' },
   { id: 'veg-scraps', name: 'Vegetable Scraps', icon: '🥕', bin: 'wet', tip: 'Kitchen scraps turn into rich compost in Wet Waste.' },
   { id: 'broken-glass', name: 'Broken Glass Bottle', icon: '🫙', bin: 'hazardous', tip: 'Wrap sharp glass safely for Hazardous collection.' },
+  { id: 'leftover-dal', name: 'Leftover Food', icon: '🍛', bin: 'wet', tip: 'Cooked kitchen leftovers go in Wet Waste for biogas/compost.' },
+  { id: 'coconut-shell', name: 'Tender Coconut', icon: '🥥', bin: 'wet', tip: 'Organic coconut shells break down in Wet Waste composting.' },
+  { id: 'temple-flowers', name: 'Used Flowers', icon: '🌼', bin: 'wet', tip: 'Puja flowers turn into organic incense & compost in Wet Waste.' },
+  { id: 'newspaper-stack', name: 'Old Newspapers', icon: '📰', bin: 'dry', tip: 'Dry raddi paper & magazines recycle cleanly in Dry Waste.' },
+  { id: 'soda-can', name: 'Crushed Soda Can', icon: '🥫', bin: 'dry', tip: 'Rinsed metal cans & tins go straight to Dry Waste recycling.' },
+  { id: 'plastic-bottle', name: 'Crushed PET Bottle', icon: '🧴', bin: 'dry', tip: 'Empty plastic bottles recycle cleanly in Dry Waste.' },
+  { id: 'ewaste-charger', name: 'Broken Charger', icon: '🔌', bin: 'hazardous', tip: 'E-waste wires & chargers belong in Domestic Hazardous.' },
+  { id: 'paint-spray', name: 'Empty Spray Can', icon: '🧯', bin: 'hazardous', tip: 'Chemical & aerosol cans must go in Hazardous waste.' },
 ]
 
 export const NALA_CLEAR_THRESHOLD = 40
@@ -338,15 +346,17 @@ export function applyKachraGaadiResult(
 
 export function applyNalaBlitzResult(
   city,
-  { clearedCount = 0, totalDrains = 4, blasts = 0 },
+  { clearedCount = 0, totalDrains = 4, blasts = 0, streetFlooded = false },
 ) {
-  if (clearedCount <= 0) {
+  if (streetFlooded || clearedCount <= 0) {
     return {
       ...city,
       lastDecision: {
         type: 'nala-blitz',
         dilemmaTitle: 'Nala Safai Rush',
-        outcome: '0 drains cleared below 40% — tap faster before the cloudburst hits!',
+        outcome: streetFlooded
+          ? 'Street flooded! Prevent drains from overflowing at 95%+ next time!'
+          : '0 drains cleared below 40% — tap faster before the cloudburst hits!',
         deltas: {},
       },
     }

@@ -90,8 +90,9 @@ function GameHudBar({
               <span>@{sessionUser.userId}</span>
               <button
                 type="button"
+                disabled={isSyncing}
                 onClick={onLogout}
-                className="cursor-pointer rounded-full bg-red-100 px-2 py-0.5 text-[10px] text-red-700 hover:bg-red-200"
+                className="cursor-pointer rounded-full bg-red-100 px-2 py-0.5 text-[10px] text-red-700 hover:bg-red-200 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Logout
               </button>

@@ -78,6 +78,8 @@ const ZONE_POSITIONS = [
 
 function CityHub3D({ city, onEnterZone }) {
   const mountRef = useRef(null)
+  const onEnterZoneRef = useRef(onEnterZone)
+  onEnterZoneRef.current = onEnterZone
   const [webglError, setWebglError] = useState('')
   const prog = getLevelProgressFromXp(city?.totalXp || 0)
   const zones = city?.zones || {}
@@ -206,18 +208,20 @@ function CityHub3D({ city, onEnterZone }) {
 
     // Visible garbage piles shrink & disappear as cleanliness rises!
     const trashCount = Math.round((1 - cleanRatio) * 26)
-    const trashGeo = new THREE.DodecahedronGeometry(0.6, 0)
-    const trashMats = [0x44403c, 0x78350f, 0xdc2626, 0x7c2d12].map(
-      (c) => new THREE.MeshStandardMaterial({ color: c }),
-    )
-    for (let i = 0; i < trashCount; i++) {
-      const gx = -14 + ((seed * 19 + i * 29) % 28)
-      const gz = -11 + ((seed * 11 + i * 13) % 22)
-      const pile = new THREE.Mesh(trashGeo, trashMats[i % trashMats.length])
-      const sc = 0.8 + (i % 3) * 0.3
-      pile.scale.set(sc, sc, sc)
-      pile.position.set(gx, 0.35, gz)
-      scene.add(pile)
+    if (trashCount > 0) {
+      const trashGeo = new THREE.DodecahedronGeometry(0.6, 0)
+      const trashMats = [0x44403c, 0x78350f, 0xdc2626, 0x7c2d12].map(
+        (c) => new THREE.MeshStandardMaterial({ color: c }),
+      )
+      for (let i = 0; i < trashCount; i++) {
+        const gx = -14 + ((seed * 19 + i * 29) % 28)
+        const gz = -11 + ((seed * 11 + i * 13) % 22)
+        const pile = new THREE.Mesh(trashGeo, trashMats[i % trashMats.length])
+        const sc = 0.8 + (i % 3) * 0.3
+        pile.scale.set(sc, sc, sc)
+        pile.position.set(gx, 0.35, gz)
+        scene.add(pile)
+      }
     }
 
     // 6 Glowing Zone Beacons (pulsing red on active hurdles, emerald when clean!)
@@ -259,9 +263,12 @@ function CityHub3D({ city, onEnterZone }) {
         }),
       )
       ring.position.set(zp.x, 0.14, zp.z)
+      ring.userData = { zoneId: zp.id }
       scene.add(pin, ring)
       beacons.push({ pin, ring, hasHurdle, zoneId: zp.id })
     }
+
+    const pickTargets = beacons.flatMap((b) => [b.pin, b.ring])
 
     // Tiny animated Kachra Gaadi cruising around the cross road!
     const miniVan = new THREE.Mesh(
@@ -277,18 +284,31 @@ function CityHub3D({ city, onEnterZone }) {
     miniVan.position.set(-10, 0.5, 2)
     scene.add(miniVan)
 
-    function handleClick(e) {
+    function raycastZoneAtPointer(e) {
       const rect = renderer.domElement.getBoundingClientRect()
+      if (!rect.width || !rect.height) return null
       pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1
       pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1
       raycaster.setFromCamera(pointer, camera)
-      const hits = raycaster.intersectObjects(beacons.map((b) => b.pin))
-      if (hits.length > 0) {
-        const zone = CITY_ZONES.find((z) => z.id === hits[0].object.userData.zoneId)
-        if (zone) onEnterZone(zone)
-      }
+      const hits = raycaster.intersectObjects(pickTargets)
+      return hits.length > 0 ? hits[0].object.userData.zoneId : null
     }
+
+    function handleClick(e) {
+      const zoneId = raycastZoneAtPointer(e)
+      if (!zoneId) return
+      const zone = CITY_ZONES.find((z) => z.id === zoneId)
+      if (zone) onEnterZoneRef.current?.(zone)
+    }
+
+    function handlePointerMove(e) {
+      const zoneId = raycastZoneAtPointer(e)
+      renderer.domElement.style.cursor = zoneId ? 'pointer' : 'grab'
+    }
+
+    renderer.domElement.style.cursor = 'grab'
     renderer.domElement.addEventListener('click', handleClick)
+    renderer.domElement.addEventListener('pointermove', handlePointerMove)
 
     const resizeObserver = new ResizeObserver(() => {
       if (!mount) return
@@ -332,6 +352,7 @@ function CityHub3D({ city, onEnterZone }) {
     return () => {
       cancelAnimationFrame(rafId)
       renderer.domElement.removeEventListener('click', handleClick)
+      renderer.domElement.removeEventListener('pointermove', handlePointerMove)
       resizeObserver.disconnect()
       disposeThreeTree(scene)
       renderer.dispose()
@@ -347,14 +368,14 @@ function CityHub3D({ city, onEnterZone }) {
           {webglError}
         </div>
       ) : (
-        <div ref={mountRef} className="h-[340px] w-full cursor-pointer sm:h-[380px]" />
+        <div ref={mountRef} className="h-[340px] w-full sm:h-[380px]" />
       )}
 
       {/* Top overlay bar — single flex row so badges never collide on mobile */}
       <div className="pointer-events-none absolute inset-x-2.5 top-2.5 flex flex-wrap items-start justify-between gap-1.5 sm:inset-x-3 sm:top-3">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="rounded-lg border-2 border-ink bg-saffron px-2 py-0.5 text-[10px] font-black uppercase text-ink shadow-[2px_2px_0_#111] sm:px-2.5 sm:py-1 sm:text-[11px]">
-            Mera Shehar 3D · {city.name} ({city.stats.cleanlinessScore}% Clean)
+            Mera Shehar 3D · {city.name} ({avgClean}% Clean)
           </span>
           <span className={`rounded-lg border-2 border-ink px-2 py-0.5 text-[10px] font-black shadow-[2px_2px_0_#111] sm:px-2.5 sm:py-1 sm:text-[11px] ${prog.tier.bgClass} ${prog.tier.textClass}`}>
             L{prog.level}/{MAX_CITY_LEVEL} · {prog.tier.label}

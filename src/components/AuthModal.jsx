@@ -105,6 +105,7 @@ function AuthModal({ cities, defaultCityId, pendingEvents = [], onClose, onAuthS
       if (!combined.length) {
         setCitySearchNote(`No Indian city found for "${trimmed}".`)
       } else {
+        setError('')
         setCitySearchNote(
           remote.source === 'osm'
             ? 'Results from OpenStreetMap — click Select on your city below!'
@@ -217,9 +218,10 @@ function AuthModal({ cities, defaultCityId, pendingEvents = [], onClose, onAuthS
           </div>
           <button
             type="button"
+            disabled={submitting}
             onClick={onClose}
             aria-label="Close login modal"
-            className="cursor-pointer rounded-xl border-2 border-ink bg-cream px-2.5 py-1 text-sm font-black text-ink hover:bg-red-100"
+            className="cursor-pointer rounded-xl border-2 border-ink bg-cream px-2.5 py-1 text-sm font-black text-ink hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
           >
             ×
           </button>
@@ -228,8 +230,9 @@ function AuthModal({ cities, defaultCityId, pendingEvents = [], onClose, onAuthS
         <div className="mt-4 grid grid-cols-2 gap-2">
           <button
             type="button"
+            disabled={submitting}
             onClick={() => { setMode('login'); setError('') }}
-            className={`cursor-pointer rounded-xl border-2 border-ink py-2 text-xs font-black uppercase ${
+            className={`cursor-pointer rounded-xl border-2 border-ink py-2 text-xs font-black uppercase disabled:cursor-not-allowed disabled:opacity-60 ${
               mode === 'login' ? 'bg-emerald-india text-white shadow-[2px_2px_0_#111]' : 'bg-cream text-ink'
             }`}
           >
@@ -237,8 +240,9 @@ function AuthModal({ cities, defaultCityId, pendingEvents = [], onClose, onAuthS
           </button>
           <button
             type="button"
+            disabled={submitting}
             onClick={() => { setMode('register'); setError('') }}
-            className={`cursor-pointer rounded-xl border-2 border-ink py-2 text-xs font-black uppercase ${
+            className={`cursor-pointer rounded-xl border-2 border-ink py-2 text-xs font-black uppercase disabled:cursor-not-allowed disabled:opacity-60 ${
               mode === 'register' ? 'bg-emerald-india text-white shadow-[2px_2px_0_#111]' : 'bg-cream text-ink'
             }`}
           >
@@ -327,7 +331,7 @@ function AuthModal({ cities, defaultCityId, pendingEvents = [], onClose, onAuthS
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
                         e.preventDefault()
-                        handleCitySearch()
+                        if (!citySearching) handleCitySearch()
                       }
                     }}
                     placeholder="Search any city (e.g. Surat, Shimla)..."
