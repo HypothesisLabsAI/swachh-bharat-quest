@@ -1,4 +1,5 @@
 import {
+  FieldPath,
   doc,
   onSnapshot,
   runTransaction,
@@ -347,10 +348,12 @@ export async function flushMissionBatch({
     })
 
     if (citySnap.exists()) {
-      tx.set(
+      tx.update(
         cityBoardRef,
-        { cities: { [targetCityId]: mergedCity }, updatedAt: serverTimestamp() },
-        { merge: true },
+        new FieldPath('cities', targetCityId),
+        mergedCity,
+        new FieldPath('updatedAt'),
+        serverTimestamp(),
       )
     } else {
       tx.set(cityBoardRef, {
@@ -360,10 +363,12 @@ export async function flushMissionBatch({
     }
 
     if (userSnap.exists()) {
-      tx.set(
+      tx.update(
         userBoardRef,
-        { users: { [targetUserId]: mergedUser }, updatedAt: serverTimestamp() },
-        { merge: true },
+        new FieldPath('users', targetUserId),
+        mergedUser,
+        new FieldPath('updatedAt'),
+        serverTimestamp(),
       )
     } else {
       tx.set(userBoardRef, {
