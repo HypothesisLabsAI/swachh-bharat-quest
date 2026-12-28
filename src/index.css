@@ -104,3 +104,13 @@ path.leaflet-interactive:focus-visible {
 .sbq-rain-fall {
   animation: sbq-rain-fall 0.45s linear infinite;
 }
+
+/* Hide raw scrollbars on swipeable mobile tab strips while keeping scroll/swipe */
+.sbq-no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.sbq-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

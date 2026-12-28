@@ -165,6 +165,17 @@ function App() {
     () => initialSessionRef.current?.cityId || 'jaipur',
   )
   const [activeGame, setActiveGame] = useState('hub')
+  const tabListRef = useRef(null)
+
+  useEffect(() => {
+    const list = tabListRef.current
+    const activeTab = list?.querySelector('[aria-selected="true"]')
+    if (!list || !activeTab) return
+    const listRect = list.getBoundingClientRect()
+    const tabRect = activeTab.getBoundingClientRect()
+    const delta = tabRect.left - listRect.left - (listRect.width - tabRect.width) / 2
+    list.scrollTo({ left: Math.max(0, list.scrollLeft + delta), behavior: 'smooth' })
+  }, [activeGame])
 
   const [soundEnabled, setSoundEnabled] = useState(() => isSoundEnabled())
   const [streak, setStreak] = useState(0)
@@ -1104,9 +1115,10 @@ function App() {
             <div className="flex items-center justify-between gap-2 border-b-[3px] border-ink bg-ink px-3 py-2">
               <div className="relative flex min-w-0 flex-1 items-center">
                 <div
+                  ref={tabListRef}
                   role="tablist"
                   aria-label="Arcade Game Modes"
-                  className="flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 pr-6"
+                  className="sbq-no-scrollbar flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 pr-6"
                 >
                   {ARCADE_MODES.map((mode) => {
                     const isActive = activeGame === mode.id

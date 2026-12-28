@@ -797,9 +797,6 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
           <div className="absolute top-[18%] left-[22%] h-28 w-36 rounded-full bg-orange-600/80 blur-[1px]" />
           <div className="absolute top-[40%] left-[48%] h-36 w-40 rounded-full bg-red-600/75 blur-[1px]" />
           <div className="absolute bottom-[20%] right-[18%] h-24 w-32 rounded-full bg-orange-500/80 blur-[1px]" />
-          <p className="absolute top-14 left-1/2 -translate-x-1/2 rounded-full border-2 border-ink bg-orange-500 px-3 py-1 text-xs font-black text-white">
-            PICHKARI SPLAT! {hud.splatTime.toFixed(1)}s
-          </p>
         </div>
       )}
 
@@ -866,10 +863,19 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
         )}
       </div>
 
-      {/* Inverted Steering Warning */}
-      {phase === 'racing' && hud.invertTime > 0 && (
-        <div className="pointer-events-none absolute top-16 left-1/2 z-20 -translate-x-1/2 rounded-xl border-2 border-ink bg-red-600 px-4 py-1.5 text-xs font-black uppercase text-white shadow-[3px_3px_0_#111] animate-bounce">
-          🍋 NIMBU MIRCHI! STEERING INVERTED ({hud.invertTime.toFixed(1)}s)
+      {/* Active Trap / Effect Pills — bottom-left on mobile (clears FINISH card & minimap), top-center on desktop */}
+      {phase === 'racing' && (hud.splatTime > 0 || hud.invertTime > 0) && (
+        <div className="pointer-events-none absolute bottom-3 left-2.5 z-20 flex max-w-[calc(100%-108px)] flex-col items-start gap-1.5 sm:top-16 sm:bottom-auto sm:left-1/2 sm:max-w-[60%] sm:-translate-x-1/2 sm:items-center">
+          {hud.splatTime > 0 && (
+            <p className="rounded-full border-2 border-ink bg-orange-500 px-3 py-1 text-[11px] font-black text-white shadow-[2px_2px_0_#111] sm:text-xs">
+              PICHKARI SPLAT! {hud.splatTime.toFixed(1)}s
+            </p>
+          )}
+          {hud.invertTime > 0 && (
+            <p className="rounded-xl border-2 border-ink bg-red-600 px-3 py-1 text-[11px] font-black uppercase text-white shadow-[3px_3px_0_#111] animate-bounce sm:px-4 sm:py-1.5 sm:text-xs">
+              🍋 NIMBU MIRCHI! INVERTED ({hud.invertTime.toFixed(1)}s)
+            </p>
+          )}
         </div>
       )}
 
