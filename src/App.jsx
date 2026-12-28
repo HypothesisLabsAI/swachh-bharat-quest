@@ -209,6 +209,7 @@ function App() {
   const pendingEventsRef = useRef(pendingEvents)
   pendingEventsRef.current = pendingEvents
   const [isSyncing, setIsSyncing] = useState(false)
+  const [isSavingCard, setIsSavingCard] = useState(false)
   const isSyncingRef = useRef(false)
   const [syncMessage, setSyncMessage] = useState('')
   const activePlayableCityId = sessionUser?.cityId || selectedCityId
@@ -949,6 +950,39 @@ function App() {
     }
   }
 
+  async function handleSaveScorecardPng() {
+    if (!selectedCity || isSavingCard) return
+    playClick()
+    setIsSavingCard(true)
+    try {
+      const { buildScorecardModel, shareOrDownloadScorecardPng } = await import(
+        './utils/scorecardCanvas'
+      )
+      const prog = getLevelProgressFromXp(selectedCity.totalXp || 0)
+      const model = buildScorecardModel({
+        city: selectedCity,
+        rankedCities,
+        level: Math.max(selectedCity.level || 1, prog.level),
+        maxLevel: MAX_CITY_LEVEL,
+        tierLabel: prog.tier.label,
+        stars: getCityStars(selectedCity),
+        streakDays: displayDaily.streakDays || 0,
+        userId: sessionUser?.userId || '',
+        shareOrigin: window.location.origin,
+      })
+      const outcome = await shareOrDownloadScorecardPng(model)
+      if (outcome === 'shared') {
+        spawnPopup('Scorecard shared! 📸', 'good', '26%')
+      } else if (outcome === 'downloaded') {
+        spawnPopup('PNG Scorecard saved! 📸', 'good', '26%')
+      }
+    } catch {
+      spawnPopup('Could not generate PNG card right now.', 'bad', '26%')
+    } finally {
+      setIsSavingCard(false)
+    }
+  }
+
   async function handleSyncBatch() {
     const eventsSnapshot = pendingEventsRef.current
     if (!eventsSnapshot.length || isSyncingRef.current) return
@@ -1315,6 +1349,14 @@ function App() {
                   className="cursor-pointer rounded-lg border-2 border-ink bg-white px-2.5 py-1 text-[11px] font-black text-ink shadow-[2px_2px_0_#111]"
                 >
                   Copy Score
+                </button>
+                <button
+                  type="button"
+                  disabled={isSavingCard}
+                  onClick={handleSaveScorecardPng}
+                  className="cursor-pointer rounded-lg border-2 border-ink bg-saffron px-2.5 py-1 text-[11px] font-black text-ink shadow-[2px_2px_0_#111] disabled:cursor-wait disabled:opacity-65"
+                >
+                  {isSavingCard ? 'Saving...' : '📸 Save PNG'}
                 </button>
               </div>
             </div>
