@@ -3,8 +3,13 @@
 
 const CUSTOM_CITIES_KEY = 'swachh-bharat-quest-custom-cities-v1'
 const SEARCH_CACHE_KEY = 'swachh-bharat-quest-osm-cache-v1'
+const NOMINATIM_TIMEOUT_MS = 8000
 
 let lastOsmRequestAt = 0
+
+function getScopedCustomCitiesKey(scope = 'guest') {
+  return scope && scope !== 'guest' ? `${CUSTOM_CITIES_KEY}:${scope}` : CUSTOM_CITIES_KEY
+}
 
 // Instant offline catalog of major Indian cities (0ms search, zero API calls!).
 export const POPULAR_INDIAN_CITIES = [
@@ -84,10 +89,10 @@ export function buildCustomCity({ name, state, nickname, lat, lng, landmark }) {
   }
 }
 
-export function loadCustomCities() {
+export function loadCustomCities(scope = 'guest') {
   if (typeof localStorage === 'undefined') return []
   try {
-    const raw = localStorage.getItem(CUSTOM_CITIES_KEY)
+    const raw = localStorage.getItem(getScopedCustomCitiesKey(scope))
     const parsed = raw ? JSON.parse(raw) : []
     return Array.isArray(parsed) ? parsed : []
   } catch {
@@ -95,10 +100,10 @@ export function loadCustomCities() {
   }
 }
 
-export function saveCustomCities(cities = []) {
+export function saveCustomCities(cities = [], scope = 'guest') {
   if (typeof localStorage === 'undefined') return
   try {
-    localStorage.setItem(CUSTOM_CITIES_KEY, JSON.stringify(cities))
+    localStorage.setItem(getScopedCustomCitiesKey(scope), JSON.stringify(cities))
   } catch {
     // Ignore storage limits.
   }
@@ -128,10 +133,8 @@ export async function searchIndianCities(rawQuery) {
   if (query.length < 2) return { results: [], source: 'empty' }
 
   const lower = query.toLowerCase()
-  const localMatches = POPULAR_INDIAN_CITIES.filter(
-    (c) =>
-      c.name.toLowerCase().includes(lower) ||
-      c.state.toLowerCase().includes(lower),
+  const localMatches = POPULAR_INDIAN_CITIES.filter((c) =>
+    c.name.toLowerCase().includes(lower),
   )
 
   if (localMatches.length > 0) {
@@ -152,11 +155,25 @@ export async function searchIndianCities(rawQuery) {
   }
 
   const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query + ', India')}&format=json&addressdetails=1&limit=5&countrycodes=in`
-  const response = await fetch(url, {
-    headers: {
-      Accept: 'application/json',
-    },
-  })
+  const controller = new AbortController()
+  const timeoutId = setTimeout(() => controller.abort(), NOMINATIM_TIMEOUT_MS)
+
+  let response
+  try {
+    response = await fetch(url, {
+      signal: controller.signal,
+      headers: {
+        Accept: 'application/json',
+      },
+    })
+  } catch (err) {
+    if (err?.name === 'AbortError') {
+      throw new Error('City search timed out — please check your connection and try again.')
+    }
+    throw err
+  } finally {
+    clearTimeout(timeoutId)
+  }
 
   if (!response.ok) {
     throw new Error('Search service busy — please try again in a moment.')

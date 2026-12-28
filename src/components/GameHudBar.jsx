@@ -11,6 +11,10 @@ function GameHudBar({
   sessionUser,
   onOpenAuth,
   onLogout,
+  pendingCount = 0,
+  isSyncing = false,
+  onQuickSync,
+  needsAuthForSync = false,
 }) {
   const prog = getLevelProgressFromXp(selectedCity?.totalXp || 0)
   const selectedStars = getCityStars(selectedCity)
@@ -44,15 +48,41 @@ function GameHudBar({
             ⭐ {totalStars}/{maxStars}
           </div>
           {selectedCity && (
-            <div className="hidden sm:flex items-center gap-1.5 rounded-full border-2 border-ink/30 bg-white/15 px-3 py-1">
-              <span>{selectedCity.name}</span>
+            <div className="flex items-center gap-1.5 rounded-full border-2 border-ink/30 bg-white/15 px-2.5 py-1">
+              <span className="max-w-[78px] truncate sm:max-w-none">{selectedCity.name}</span>
               <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-black text-emerald-india">
                 L{prog.level}/{MAX_CITY_LEVEL}
               </span>
-              <span className="text-amber-300">
+              <span className="hidden text-amber-300 sm:inline">
                 {selectedCity.stats.cleanlinessScore}%
               </span>
             </div>
+          )}
+
+          {pendingCount > 0 && onQuickSync && (
+            <button
+              type="button"
+              disabled={isSyncing}
+              onClick={onQuickSync}
+              title={
+                pendingCount >= 20
+                  ? `${pendingCount} games queued — batch approaching 25-event limit, click to sync!`
+                  : needsAuthForSync
+                    ? 'Sign in or register to sync queued scores'
+                    : 'Click to sync queued games to leaderboard'
+              }
+              className={`cursor-pointer rounded-full border-2 border-ink px-2.5 py-1 text-[11px] font-black shadow-[2px_2px_0_#111] transition-transform hover:-translate-y-0.5 disabled:opacity-60 ${
+                pendingCount >= 20
+                  ? 'bg-orange-400 text-ink animate-pulse'
+                  : 'bg-amber-200 text-ink hover:bg-amber-300'
+              }`}
+            >
+              {isSyncing
+                ? 'Syncing...'
+                : pendingCount >= 20
+                  ? `⚠️ Sync (${pendingCount})`
+                  : `⬆️ Sync (${pendingCount})`}
+            </button>
           )}
 
           {sessionUser ? (

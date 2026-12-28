@@ -12,16 +12,81 @@ const CITY_BOARD_PATH = ['leaderboards', 'national']
 const USER_BOARD_PATH = ['leaderboards', 'users']
 const LOCAL_CITY_KEY = 'swachh-bharat-quest-leaderboard-v1'
 const LOCAL_USER_KEY = 'swachh-bharat-quest-user-leaderboard-v1'
+const PENDING_EVENTS_KEY = 'swachh-bharat-quest-pending-events-v1'
+
+export function normalizeCoordinates(coords) {
+  if (!Array.isArray(coords) || coords.length !== 2) return null
+  const [lat, lng] = coords
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null
+  if (lat < 5 || lat > 38 || lng < 65 || lng > 99) return null
+  return [Number(lat.toFixed(2)), Number(lng.toFixed(2))]
+}
+
+export function loadPendingEvents() {
+  if (typeof localStorage === 'undefined') return []
+  try {
+    const raw = localStorage.getItem(PENDING_EVENTS_KEY)
+    const parsed = raw ? JSON.parse(raw) : []
+    if (!Array.isArray(parsed)) return []
+    return parsed
+      .filter((ev) => ev && typeof ev === 'object' && typeof ev.cityId === 'string' && ev.points > 0)
+      .map((ev, idx) => ({
+        ...ev,
+        id: ev.id || `${ev.timestamp || Date.now()}-${idx}`,
+      }))
+  } catch {
+    return []
+  }
+}
+
+export function savePendingEvents(events = []) {
+  if (typeof localStorage === 'undefined') return
+  try {
+    localStorage.setItem(PENDING_EVENTS_KEY, JSON.stringify(events))
+  } catch {
+    // Ignore storage quota limits.
+  }
+}
+
+// Split pending events into safe batches honoring Firestore's <= 25 events & <= 15,000 pts cap.
+export function chunkMissionEvents(events = [], maxCount = 25, maxPoints = 14000) {
+  const chunks = []
+  let current = []
+  let currentPts = 0
+
+  for (const ev of events) {
+    if (!ev || typeof ev !== 'object') continue
+    const pts = Math.min(maxPoints, Math.max(0, Math.round(ev.points || 0)))
+    if (pts <= 0) continue
+    const safeEvent = pts === ev.points ? ev : { ...ev, points: pts }
+
+    if (
+      current.length > 0 &&
+      (current.length >= maxCount || currentPts + pts > maxPoints)
+    ) {
+      chunks.push(current)
+      current = []
+      currentPts = 0
+    }
+    current.push(safeEvent)
+    currentPts += pts
+  }
+
+  if (current.length > 0) chunks.push(current)
+  return chunks
+}
 
 export function buildDefaultLeaderboard(cities) {
   const entries = {}
   for (const city of cities) {
     const score = city.stats.cleanlinessScore
     const prog = getLevelProgressFromXp(city.totalXp ?? getStarterXpForScore(score))
+    const coords = normalizeCoordinates(city.coordinates)
     entries[city.id] = {
       id: city.id,
       name: city.name,
       state: city.state,
+      ...(coords ? { coordinates: coords } : {}),
       cleanlinessScore: score,
       level: city.level || prog.level,
       levelLabel: prog.tier.label,
@@ -108,7 +173,7 @@ export function subscribeToLeaderboard(cities, onUpdate) {
       onUpdate({
         entries: readLocal(LOCAL_CITY_KEY, buildDefaultLeaderboard(cities)),
         users: readLocal(LOCAL_USER_KEY, {}),
-        mode: 'local',
+        mode: 'offline',
       })
     },
   )
@@ -175,8 +240,10 @@ export async function flushMissionBatch({
       citizenPoints: 0,
     }
 
+    const eventCoords = normalizeCoordinates(event.coordinates)
     const updatedCity = {
       ...prevCity,
+      ...(prevCity.coordinates ? {} : eventCoords ? { coordinates: eventCoords } : {}),
       cleanlinessScore: Math.max(prevCity.cleanlinessScore || 0, event.cleanlinessScore || 0),
       level: Math.max(prevCity.level || 1, event.level || 1),
       levelLabel: event.levelLabel || prevCity.levelLabel,
@@ -255,7 +322,7 @@ export async function flushMissionBatch({
     }
   }
 
-  // Keep individual batch syncs bounded within Firestore's 25-event anti-abuse ceiling.
+  // Keep individual batch syncs bounded within Firestore's 25-event & 15,000-pt anti-abuse ceiling.
   const boundedEvents = acceptedEvents.slice(-25)
 
   // Sum deltas from boundedEvents for transactional merge with authoritative server state!
@@ -263,6 +330,7 @@ export async function flushMissionBatch({
   let maxCleanliness = 0
   let maxLevel = 1
   let latestLabel = cityUpdateDelta.levelLabel
+  let latestCoords = normalizeCoordinates(cityUpdateDelta.coordinates)
   const batchGameBests = {}
 
   for (const event of boundedEvents) {
@@ -271,6 +339,7 @@ export async function flushMissionBatch({
     maxCleanliness = Math.max(maxCleanliness, event.cleanlinessScore || 0)
     maxLevel = Math.max(maxLevel, event.level || 1)
     if (event.levelLabel) latestLabel = event.levelLabel
+    if (!latestCoords) latestCoords = normalizeCoordinates(event.coordinates)
     batchGameBests[event.type] = Math.max(batchGameBests[event.type] || 0, pts)
   }
 
@@ -300,11 +369,13 @@ export async function flushMissionBatch({
       citizenPoints: 0,
     }
 
+    const resolvedCoords = normalizeCoordinates(prevServerCity.coordinates) || latestCoords
     const mergedCity = {
       ...prevServerCity,
       id: targetCityId,
       name: prevServerCity.name || sessionUser.cityName || targetCityId,
       state: prevServerCity.state || sessionUser.cityState || 'India',
+      ...(resolvedCoords ? { coordinates: resolvedCoords } : {}),
       cleanlinessScore: Math.round(
         Math.max(0, Math.min(100, Math.max(prevServerCity.cleanlinessScore || 0, maxCleanliness))),
       ),

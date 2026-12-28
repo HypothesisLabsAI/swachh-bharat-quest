@@ -7,6 +7,12 @@ import {
 
 const CITY_STATES_STORAGE_KEY = 'swachh-bharat-quest-city-states-v1'
 
+function getScopedCityStatesKey(scope = 'guest') {
+  return scope && scope !== 'guest'
+    ? `${CITY_STATES_STORAGE_KEY}:${scope}`
+    : CITY_STATES_STORAGE_KEY
+}
+
 // Pure JavaScript game scoring & progression engine (no React, NO budgets!).
 
 export const KACHRA_GAADI_ITEMS = [
@@ -54,8 +60,8 @@ function applyEffects(city, effects, decisionMeta) {
   }
 }
 
-export function createInitialCityStates(cities) {
-  const savedMap = loadSavedCityStates()
+export function createInitialCityStates(cities, scope = 'guest') {
+  const savedMap = loadSavedCityStates(scope)
   const stateById = {}
   for (const city of cities) {
     const base = resetCityState(city)
@@ -78,10 +84,10 @@ export function createInitialCityStates(cities) {
   return stateById
 }
 
-export function loadSavedCityStates() {
+export function loadSavedCityStates(scope = 'guest') {
   if (typeof localStorage === 'undefined') return {}
   try {
-    const raw = localStorage.getItem(CITY_STATES_STORAGE_KEY)
+    const raw = localStorage.getItem(getScopedCityStatesKey(scope))
     const parsed = raw ? JSON.parse(raw) : {}
     return parsed && typeof parsed === 'object' ? parsed : {}
   } catch {
@@ -89,7 +95,7 @@ export function loadSavedCityStates() {
   }
 }
 
-export function saveCityStates(stateById = {}) {
+export function saveCityStates(stateById = {}, scope = 'guest') {
   if (typeof localStorage === 'undefined') return
   try {
     const compact = {}
@@ -117,16 +123,16 @@ export function saveCityStates(stateById = {}) {
         civicBestScore: c.civicBestScore || 0,
       }
     }
-    localStorage.setItem(CITY_STATES_STORAGE_KEY, JSON.stringify(compact))
+    localStorage.setItem(getScopedCityStatesKey(scope), JSON.stringify(compact))
   } catch {
     // Ignore storage quota limits.
   }
 }
 
-export function clearSavedCityStates() {
+export function clearSavedCityStates(scope = 'guest') {
   if (typeof localStorage === 'undefined') return
   try {
-    localStorage.removeItem(CITY_STATES_STORAGE_KEY)
+    localStorage.removeItem(getScopedCityStatesKey(scope))
   } catch {
     // Ignore storage errors.
   }

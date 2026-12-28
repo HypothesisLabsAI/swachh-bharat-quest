@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   checkPasswordStrength,
   loginUser,
@@ -8,7 +8,7 @@ import {
 import { searchIndianCities, slugifyCity } from '../services/citySearchService'
 import { isFirebaseConfigured } from '../services/firebase'
 
-function AuthModal({ cities, defaultCityId, onClose, onAuthSuccess }) {
+function AuthModal({ cities, defaultCityId, pendingEvents = [], onClose, onAuthSuccess }) {
   const defaultCity = cities.find((c) => c.id === defaultCityId) || cities[0] || null
 
   const [mode, setMode] = useState('register') // 'login' | 'register'
@@ -34,6 +34,7 @@ function AuthModal({ cities, defaultCityId, onClose, onAuthSuccess }) {
   const [cityResults, setCityResults] = useState([])
   const [citySearching, setCitySearching] = useState(false)
   const [citySearchNote, setCitySearchNote] = useState('')
+  const searchReqRef = useRef(0)
 
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -43,6 +44,27 @@ function AuthModal({ cities, defaultCityId, onClose, onAuthSuccess }) {
   const [submitting, setSubmitting] = useState(false)
 
   const strength = checkPasswordStrength(password)
+  const hasUnpickedResults = cityResults.length > 0
+  const hasUnsearchedQuery = Boolean(
+    cityQuery.trim() &&
+      cityQuery.trim().toLowerCase() !== (selectedCity?.name || '').toLowerCase(),
+  )
+  const guestDiscardCount =
+    mode === 'register' && selectedCity
+      ? pendingEvents.filter((ev) => ev.cityId !== selectedCity.id).length
+      : mode === 'login'
+        ? pendingEvents.length
+        : 0
+
+  useEffect(() => {
+    function onKeyDown(e) {
+      if (e.key === 'Escape' && !submitting) {
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [onClose, submitting])
 
   async function handleCitySearch() {
     const trimmed = cityQuery.trim()
@@ -50,6 +72,7 @@ function AuthModal({ cities, defaultCityId, onClose, onAuthSuccess }) {
       setCitySearchNote('Type at least 2 letters of an Indian city or town.')
       return
     }
+    const reqId = ++searchReqRef.current
     setCitySearching(true)
     setCitySearchNote('')
     setCityResults([])
@@ -58,7 +81,7 @@ function AuthModal({ cities, defaultCityId, onClose, onAuthSuccess }) {
       // Check already-loaded cities first, then offline catalog + OSM Nominatim!
       const lower = trimmed.toLowerCase()
       const existingMatches = cities
-        .filter((c) => c.name.toLowerCase().includes(lower) || c.state.toLowerCase().includes(lower))
+        .filter((c) => c.name.toLowerCase().includes(lower))
         .map((c) => ({
           name: c.name,
           state: c.state,
@@ -69,6 +92,7 @@ function AuthModal({ cities, defaultCityId, onClose, onAuthSuccess }) {
         }))
 
       const remote = await searchIndianCities(trimmed)
+      if (reqId !== searchReqRef.current) return
       const seen = new Set()
       const combined = [...existingMatches, ...remote.results].filter((item) => {
         const key = slugifyCity(item.name)
@@ -83,18 +107,22 @@ function AuthModal({ cities, defaultCityId, onClose, onAuthSuccess }) {
       } else {
         setCitySearchNote(
           remote.source === 'osm'
-            ? 'Results from OpenStreetMap — click your city below!'
-            : 'Select your city below (auto-creates its 3D Hub & leaderboard!).',
+            ? 'Results from OpenStreetMap — click Select on your city below!'
+            : 'Click Select on your city below (auto-creates its 3D Hub & leaderboard!).',
         )
       }
     } catch (err) {
+      if (reqId !== searchReqRef.current) return
       setCitySearchNote(err.message || 'Could not search right now.')
     } finally {
-      setCitySearching(false)
+      if (reqId === searchReqRef.current) {
+        setCitySearching(false)
+      }
     }
   }
 
   function handlePickCity(item) {
+    searchReqRef.current += 1
     const id = slugifyCity(item.name)
     setSelectedCity({
       id,
@@ -108,6 +136,7 @@ function AuthModal({ cities, defaultCityId, onClose, onAuthSuccess }) {
     setCityResults([])
     setCityQuery('')
     setCitySearchNote('')
+    setError('')
   }
 
   async function handleSubmit(e) {
@@ -115,6 +144,17 @@ function AuthModal({ cities, defaultCityId, onClose, onAuthSuccess }) {
     setError('')
 
     if (mode === 'register') {
+      if (hasUnpickedResults) {
+        setError('Please click "Select" on your city from the search results below.')
+        return
+      }
+      if (hasUnsearchedQuery) {
+        setError(`Click "Search" to look up and select "${cityQuery.trim()}" first.`)
+        if (cityQuery.trim().length >= 2 && !citySearching) {
+          handleCitySearch()
+        }
+        return
+      }
       if (!selectedCity) {
         setError('Please search and select your home city.')
         return
@@ -159,6 +199,11 @@ function AuthModal({ cities, defaultCityId, onClose, onAuthSuccess }) {
       role="dialog"
       aria-modal="true"
       aria-label="Citizen Login and Registration"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !submitting) {
+          onClose()
+        }
+      }}
     >
       <div className="my-auto max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl border-[3px] border-ink bg-white p-5 sm:p-6 shadow-[8px_8px_0_#1F2A24]">
         <div className="flex items-start justify-between gap-2">
@@ -204,10 +249,11 @@ function AuthModal({ cities, defaultCityId, onClose, onAuthSuccess }) {
         <form onSubmit={handleSubmit} className="mt-4 space-y-3" autoComplete="on">
           {mode === 'register' && (
             <div>
-              <label className="mb-1 block text-[11px] font-black uppercase text-ink/70">
+              <label htmlFor="auth-fullname" className="mb-1 block text-[11px] font-black uppercase text-ink/70">
                 Full Name
               </label>
               <input
+                id="auth-fullname"
                 type="text"
                 required
                 maxLength={40}
@@ -220,10 +266,11 @@ function AuthModal({ cities, defaultCityId, onClose, onAuthSuccess }) {
           )}
 
           <div>
-            <label className="mb-1 block text-[11px] font-black uppercase text-ink/70">
+            <label htmlFor="auth-userid" className="mb-1 block text-[11px] font-black uppercase text-ink/70">
               User ID (lowercase, numbers, _)
             </label>
             <input
+              id="auth-userid"
               type="text"
               required
               maxLength={20}
@@ -238,10 +285,11 @@ function AuthModal({ cities, defaultCityId, onClose, onAuthSuccess }) {
           {mode === 'register' && (
             <>
               <div>
-                <label className="mb-1 block text-[11px] font-black uppercase text-ink/70">
+                <label htmlFor="auth-email" className="mb-1 block text-[11px] font-black uppercase text-ink/70">
                   Email Address
                 </label>
                 <input
+                  id="auth-email"
                   type="email"
                   required
                   maxLength={80}
@@ -255,8 +303,8 @@ function AuthModal({ cities, defaultCityId, onClose, onAuthSuccess }) {
 
               {/* Search & select ANY Indian city directly during registration! */}
               <div className="rounded-2xl border-2 border-ink/20 bg-cream/70 p-3">
-                <label className="mb-1 block text-[11px] font-black uppercase text-ink/80">
-                  Your Permanent Home City (1 City Per User!)
+                <label htmlFor="auth-city-search" className="mb-1 block text-[11px] font-black uppercase text-ink/80">
+                  Your Permanent Home City (Cannot Change Later!)
                 </label>
 
                 {selectedCity && (
@@ -265,13 +313,14 @@ function AuthModal({ cities, defaultCityId, onClose, onAuthSuccess }) {
                       📍 {selectedCity.name} ({selectedCity.state})
                     </span>
                     <span className="rounded-md bg-emerald-india px-1.5 py-0.5 text-[9px] font-black text-white uppercase">
-                      Selected
+                      Locked on Signup
                     </span>
                   </div>
                 )}
 
                 <div className="flex gap-1.5">
                   <input
+                    id="auth-city-search"
                     type="text"
                     value={cityQuery}
                     onChange={(e) => setCityQuery(e.target.value)}
@@ -293,6 +342,12 @@ function AuthModal({ cities, defaultCityId, onClose, onAuthSuccess }) {
                     {citySearching ? '...' : 'Search'}
                   </button>
                 </div>
+
+                {hasUnsearchedQuery && !citySearching && cityResults.length === 0 && (
+                  <p className="mt-1.5 text-[10px] font-black text-saffron-deep">
+                    Press Search to find &amp; select &ldquo;{cityQuery.trim()}&rdquo; before registering.
+                  </p>
+                )}
 
                 {citySearchNote && (
                   <p className="mt-1.5 text-[10px] font-bold text-ink/70">{citySearchNote}</p>
@@ -320,7 +375,7 @@ function AuthModal({ cities, defaultCityId, onClose, onAuthSuccess }) {
                 )}
 
                 <p className="mt-1.5 text-[10px] font-semibold text-ink/60">
-                  Registering automatically builds your city’s 3D hub, games, map pin &amp; leaderboard!
+                  ⚠️ Permanent 1-city lock: You can visit other cities, but can only score &amp; rank for your chosen Home City!
                 </p>
               </div>
             </>
@@ -328,7 +383,7 @@ function AuthModal({ cities, defaultCityId, onClose, onAuthSuccess }) {
 
           <div>
             <div className="mb-1 flex items-center justify-between">
-              <label className="text-[11px] font-black uppercase text-ink/70">
+              <label htmlFor="auth-password" className="text-[11px] font-black uppercase text-ink/70">
                 Password
               </label>
               <button
@@ -340,6 +395,7 @@ function AuthModal({ cities, defaultCityId, onClose, onAuthSuccess }) {
               </button>
             </div>
             <input
+              id="auth-password"
               type={showPassword ? 'text' : 'password'}
               required
               autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
@@ -369,7 +425,7 @@ function AuthModal({ cities, defaultCityId, onClose, onAuthSuccess }) {
           {mode === 'register' && (
             <div>
               <div className="mb-1 flex items-center justify-between">
-                <label className="text-[11px] font-black uppercase text-ink/70">
+                <label htmlFor="auth-confirm-password" className="text-[11px] font-black uppercase text-ink/70">
                   Confirm Password
                 </label>
                 <button
@@ -381,6 +437,7 @@ function AuthModal({ cities, defaultCityId, onClose, onAuthSuccess }) {
                 </button>
               </div>
               <input
+                id="auth-confirm-password"
                 type={showConfirmPassword ? 'text' : 'password'}
                 required
                 autoComplete="new-password"
@@ -389,6 +446,14 @@ function AuthModal({ cities, defaultCityId, onClose, onAuthSuccess }) {
                 placeholder="Re-enter password"
                 className="w-full rounded-xl border-2 border-ink bg-cream px-3 py-2 text-xs font-bold text-ink focus:outline-none focus:ring-2 focus:ring-saffron"
               />
+            </div>
+          )}
+
+          {guestDiscardCount > 0 && (
+            <div className="rounded-xl border-2 border-amber-400 bg-amber-50 px-3 py-2 text-[11px] font-bold text-ink/85">
+              {mode === 'login'
+                ? `⚠️ Notice: You have ${guestDiscardCount} queued guest game${guestDiscardCount === 1 ? '' : 's'}. Only games matching your account’s permanent Home City can sync.`
+                : `⚠️ Notice: ${guestDiscardCount} queued guest game${guestDiscardCount === 1 ? '' : 's'} from other cit${guestDiscardCount === 1 ? 'y' : 'ies'} will be cleared when signing into ${selectedCity?.name || 'your Home City'}.`}
             </div>
           )}
 
@@ -404,7 +469,9 @@ function AuthModal({ cities, defaultCityId, onClose, onAuthSuccess }) {
             className="w-full cursor-pointer rounded-xl border-[3px] border-ink bg-emerald-india py-2.5 text-sm font-black uppercase text-white shadow-[4px_4px_0_#111] transition-transform hover:-translate-y-0.5 disabled:opacity-60"
           >
             {submitting
-              ? 'Creating...'
+              ? mode === 'register'
+                ? 'Creating...'
+                : 'Signing in...'
               : mode === 'register'
                 ? 'Register & Enter My City →'
                 : 'Sign In Securely →'}

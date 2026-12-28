@@ -203,9 +203,71 @@ export function getStoredSession() {
   }
 }
 
+function isNetworkAuthError(err) {
+  const code = err?.code || ''
+  return (
+    code === 'auth/network-request-failed' ||
+    code === 'auth/timeout' ||
+    code === 'unavailable'
+  )
+}
+
+function mapFirebaseAuthError(err, mode = 'login') {
+  const code = err?.code || ''
+  if (code === 'auth/email-already-in-use') {
+    return 'That User ID is already registered. Try logging in or pick another.'
+  }
+  if (code === 'auth/weak-password') {
+    return 'Password needs 8+ characters with uppercase, lowercase, and a number.'
+  }
+  if (code === 'auth/network-request-failed' || code === 'auth/timeout' || code === 'unavailable') {
+    return 'Network error — please check your internet connection and try again.'
+  }
+  if (code === 'auth/too-many-requests') {
+    return 'Too many attempts right now. Please wait a minute and try again.'
+  }
+  if (mode === 'register') {
+    return 'Could not create your account right now. Please try again.'
+  }
+  return 'Invalid User ID or password.'
+}
+
 // Synthetic email for mapping @user_id cleanly into Firebase Email/Password Auth.
 function userIdToFirebaseEmail(userId) {
   return `${userId}@citizens.swachhbharatquest.app`
+}
+
+export async function recoverSessionFromFirebaseUser(fbUser) {
+  if (!isFirebaseConfigured || !auth || !db || !fbUser || fbUser.isAnonymous) {
+    return null
+  }
+  try {
+    const profileSnap = await getDoc(doc(db, 'users', fbUser.uid))
+    if (!profileSnap.exists()) {
+      await signOut(auth).catch(() => {})
+      return null
+    }
+    const data = profileSnap.data()
+    if (!data?.userId || !data?.cityId || !data?.cityName) {
+      await signOut(auth).catch(() => {})
+      return null
+    }
+    return saveSession({
+      uid: fbUser.uid,
+      userId: data.userId,
+      fullName: data.fullName || data.userId,
+      cityId: data.cityId,
+      cityName: data.cityName,
+      cityState: data.cityState || 'India',
+      cityLat: data.cityLat ?? null,
+      cityLng: data.cityLng ?? null,
+      cityNickname: data.cityNickname,
+      landmarkName: data.landmarkName,
+      mode: 'firebase',
+    })
+  } catch {
+    return null
+  }
 }
 
 export async function registerUser({
@@ -232,8 +294,14 @@ export async function registerUser({
     throw new Error('User ID must be 3–20 characters using lowercase letters, numbers, or underscore.')
   }
   if (!isValidEmail(cleanEmail)) throw new Error('Please enter a valid email address.')
-  if (!cityId || cityId.length < 2 || cityId.length > 40 || !cleanCityName) {
-    throw new Error('Please search and select a valid Indian home city.')
+  if (
+    !cityId ||
+    cityId.length < 2 ||
+    cityId.length > 40 ||
+    cleanCityName.length < 2 ||
+    cleanCityName.length > 40
+  ) {
+    throw new Error('Please search and select a valid Indian home city (at least 2 characters).')
   }
 
   const strength = checkPasswordStrength(password)
@@ -250,7 +318,12 @@ export async function registerUser({
       throw new Error('That User ID is already taken. Try another one.')
     }
 
-    const cred = await createUserWithEmailAndPassword(auth, authEmail, password)
+    let cred
+    try {
+      cred = await createUserWithEmailAndPassword(auth, authEmail, password)
+    } catch (err) {
+      throw new Error(mapFirebaseAuthError(err, 'register'))
+    }
     const uid = cred.user.uid
 
     // Atomically claim the unique username AND create the user profile in one batch.
@@ -389,11 +462,14 @@ export async function loginUser({ userId, password }) {
       if (err?.message?.includes('Account')) {
         throw err
       }
+      if (isNetworkAuthError(err) || err?.code === 'auth/too-many-requests') {
+        throw new Error(mapFirebaseAuthError(err, 'login'))
+      }
       const lock = recordFailedLogin()
       if (lock > 0) {
         throw new Error(`Too many failed attempts. Account login locked for ${lock}s.`)
       }
-      throw new Error('Invalid User ID or password.')
+      throw new Error(mapFirebaseAuthError(err, 'login'))
     }
   }
 

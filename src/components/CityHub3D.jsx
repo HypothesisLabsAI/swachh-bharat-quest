@@ -364,7 +364,7 @@ function CityHub3D({ city, onEnterZone }) {
         <span className="rounded-lg border-2 border-ink bg-slate-950/80 px-2 py-0.5 text-[10px] font-black text-cream backdrop-blur-xs sm:px-2.5 sm:py-1">
           {activeHurdles.length > 0
             ? `⚠️ ${activeHurdles.length} Hurdle${activeHurdles.length === 1 ? '' : 's'}`
-            : '✅ Auto-hurdles active'}
+            : '✅ All 6 Zones Clear'}
         </span>
       </div>
 

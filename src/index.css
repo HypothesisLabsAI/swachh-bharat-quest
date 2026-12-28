@@ -16,9 +16,14 @@ body {
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
-/* Remove the rectangular browser focus box when clicking circular Leaflet markers */
-path.leaflet-interactive:focus {
+/* Hide mouse click focus rectangle on circular Leaflet markers, keep keyboard focus ring */
+path.leaflet-interactive:focus:not(:focus-visible) {
   outline: none;
+}
+
+path.leaflet-interactive:focus-visible {
+  outline: 3px solid var(--color-saffron);
+  outline-offset: 2px;
 }
 
 /* --- Arcade VFX Animations --- */

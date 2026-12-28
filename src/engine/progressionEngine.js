@@ -71,7 +71,7 @@ export const DIRT_HURDLE_TEMPLATES = [
     zoneId: 'nala',
     icon: '🌧️',
     title: 'Monsoon Surge!',
-    description: 'Flash rain flushed plastic into storm drains. Clear the Nala Blitz zone!',
+    description: 'Flash rain flushed plastic into storm drains. Clear the Nala Safai Rush zone!',
     dropAmount: 28,
   },
   {
@@ -87,7 +87,7 @@ export const DIRT_HURDLE_TEMPLATES = [
     zoneId: 'colony',
     icon: '🚚',
     title: 'Midnight Illegal Dumper!',
-    description: 'A black-spot pile appeared in the colony. Dispatch 7 AM Kachra Gaadi!',
+    description: 'A black-spot pile appeared in the colony. Play Gaadiwala Aaya!',
     dropAmount: 25,
   },
   {
@@ -103,7 +103,7 @@ export const DIRT_HURDLE_TEMPLATES = [
     zoneId: 'traffic',
     icon: '🚦',
     title: 'Rush-Hour Litter & Signal Chaos!',
-    description: 'Window-litterers & red-light jumpers dirtied the junction. Run Civic Patrol!',
+    description: 'Window-litterers & red-light jumpers dirtied the junction. Play Batti Tod Mat!',
     dropAmount: 24,
   },
   {

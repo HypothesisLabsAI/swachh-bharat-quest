@@ -24,7 +24,12 @@ import {
   getLevelProgressFromXp,
   spawnDirtHurdle,
 } from './engine/progressionEngine'
-import { getStoredSession, logoutUser, sanitizeText } from './services/authService'
+import {
+  getStoredSession,
+  logoutUser,
+  recoverSessionFromFirebaseUser,
+  sanitizeText,
+} from './services/authService'
 import {
   POPULAR_INDIAN_CITIES,
   buildCustomCity,
@@ -38,9 +43,13 @@ import {
 } from './services/firebase'
 import {
   buildDefaultLeaderboard,
+  chunkMissionEvents,
   flushMissionBatch,
+  loadPendingEvents,
+  normalizeCoordinates,
   rankLeaderboardEntries,
   resetLocalLeaderboard,
+  savePendingEvents,
   subscribeToLeaderboard,
 } from './services/leaderboardService'
 import {
@@ -89,10 +98,13 @@ function GameLoader({ label = 'Loading game...' }) {
 
 function buildMissionEvent(updatedCity, type, points) {
   const prog = getLevelProgressFromXp(updatedCity.totalXp || 0)
+  const coords = normalizeCoordinates(updatedCity.coordinates)
   return {
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     cityId: updatedCity.id,
     cityName: updatedCity.name,
     cityState: updatedCity.state,
+    ...(coords ? { coordinates: coords } : {}),
     type,
     points: Math.max(0, Math.round(points || 0)),
     cleanlinessScore: updatedCity.stats.cleanlinessScore,
@@ -103,9 +115,15 @@ function buildMissionEvent(updatedCity, type, points) {
 }
 
 function App() {
+  const initialSessionRef = useRef(undefined)
+  if (initialSessionRef.current === undefined) {
+    initialSessionRef.current = getStoredSession()
+  }
+  const initialScope = initialSessionRef.current?.uid || 'guest'
+
   const initialCustomRef = useRef(null)
   if (initialCustomRef.current === null) {
-    initialCustomRef.current = loadCustomCities()
+    initialCustomRef.current = loadCustomCities(initialScope)
   }
 
   const [customCities, setCustomCities] = useState(initialCustomRef.current)
@@ -120,15 +138,20 @@ function App() {
     [allBaseCities],
   )
 
-  const [sessionUser, setSessionUser] = useState(() => getStoredSession())
+  const [sessionUser, setSessionUser] = useState(initialSessionRef.current)
+  const sessionUserRef = useRef(sessionUser)
+  sessionUserRef.current = sessionUser
+  const ownerScope = sessionUser?.uid || 'guest'
+
   const [showAuthModal, setShowAuthModal] = useState(false)
   const [showInstructions, setShowInstructions] = useState(false)
 
   const [cityStates, setCityStates] = useState(() =>
-    createInitialCityStates([...CITIES, ...initialCustomRef.current]),
+    createInitialCityStates([...CITIES, ...initialCustomRef.current], initialScope),
   )
+  const [stateScope, setStateScope] = useState(initialScope)
   const [selectedCityId, setSelectedCityId] = useState(
-    () => getStoredSession()?.cityId || 'jaipur',
+    () => initialSessionRef.current?.cityId || 'jaipur',
   )
   const [activeGame, setActiveGame] = useState('hub')
 
@@ -145,13 +168,66 @@ function App() {
   const [leaderboardEntries, setLeaderboardEntries] = useState(() =>
     buildDefaultLeaderboard([...CITIES, ...initialCustomRef.current]),
   )
+  const leaderboardEntriesRef = useRef(leaderboardEntries)
+  leaderboardEntriesRef.current = leaderboardEntries
   const [userLeaderboard, setUserLeaderboard] = useState({})
+  const userLeaderboardRef = useRef(userLeaderboard)
+  userLeaderboardRef.current = userLeaderboard
   const [leaderboardMode, setLeaderboardMode] = useState('local')
-  const [pendingEvents, setPendingEvents] = useState([])
+  const [pendingEvents, setPendingEvents] = useState(() => {
+    const loaded = loadPendingEvents()
+    return initialSessionRef.current?.cityId
+      ? loaded.filter((ev) => ev.cityId === initialSessionRef.current.cityId)
+      : loaded
+  })
+  const pendingEventsRef = useRef(pendingEvents)
+  pendingEventsRef.current = pendingEvents
   const [isSyncing, setIsSyncing] = useState(false)
+  const isSyncingRef = useRef(false)
   const [syncMessage, setSyncMessage] = useState('')
   const activePlayableCityId = sessionUser?.cityId || selectedCityId
   const lastHurdleSeenRef = useRef('')
+
+  function buildCityFromSession(session) {
+    return buildCustomCity({
+      name: session.cityName || session.cityId,
+      state: session.cityState || 'India',
+      nickname: session.cityNickname || 'Swachh City',
+      lat: Number.isFinite(session.cityLat) ? session.cityLat : 22.5,
+      lng: Number.isFinite(session.cityLng) ? session.cityLng : 79.0,
+      landmark: session.landmarkName || `${session.cityName} Heritage Square`,
+    })
+  }
+
+  function switchAccountScope(nextSession, boardEntries = leaderboardEntriesRef.current) {
+    const nextScope = nextSession?.uid || 'guest'
+    const starterIds = new Set(CITIES.map((c) => c.id))
+    let nextCustom = loadCustomCities(nextScope).filter((c) => c && !starterIds.has(c.id))
+
+    if (
+      nextSession?.cityId &&
+      !starterIds.has(nextSession.cityId) &&
+      !nextCustom.some((c) => c.id === nextSession.cityId)
+    ) {
+      const homeCity = buildCityFromSession(nextSession)
+      nextCustom = [...nextCustom, homeCity]
+    }
+
+    saveCustomCities(nextCustom, nextScope)
+    customCitiesRef.current = nextCustom
+    setCustomCities(nextCustom)
+
+    const nextBase = [...CITIES, ...nextCustom].sort((a, b) => a.name.localeCompare(b.name))
+    const scopedStates = createInitialCityStates(nextBase, nextScope)
+    const hydratedStates = hydrateCityStatesFromLeaderboard(scopedStates, boardEntries)
+    setCityStates(hydratedStates)
+    setStateScope(nextScope)
+
+    setLeaderboardEntries((prev) => ({
+      ...buildDefaultLeaderboard(nextCustom),
+      ...prev,
+    }))
+  }
 
   // Subscribe to leaderboards ONCE on mount (avoids duplicate Firestore reads on login/logout).
   useEffect(() => {
@@ -172,23 +248,27 @@ function App() {
     }
   }, [])
 
-  // Keep Firebase Auth state & stored session synchronized cleanly (prevents stale/expired sessions).
+  // Keep Firebase Auth state & stored session synchronized cleanly (recovers missing localStorage sessions).
   useEffect(() => {
     let active = true
     if (!isFirebaseConfigured) {
-      if (!sessionUser) {
+      if (!sessionUserRef.current) {
         setPlayer({ uid: 'local-guest', label: 'Guest (Local)', mode: 'local' })
       }
       return undefined
     }
 
-    const unsubAuth = watchAuthState((fbUser) => {
+    const unsubAuth = watchAuthState(async (fbUser) => {
       if (!active) return
+      const currentSession = sessionUserRef.current
+
       if (!fbUser) {
-        if (sessionUser?.mode === 'firebase') {
-          logoutUser()
+        if (currentSession?.mode === 'firebase') {
+          await logoutUser()
+          if (!active) return
           setSessionUser(null)
           setPendingEvents([])
+          switchAccountScope(null, leaderboardEntriesRef.current)
         }
         ensureAnonymousPlayer()
           .then((info) => {
@@ -197,16 +277,43 @@ function App() {
           .catch(() => {
             if (active) setPlayer({ uid: 'local-guest', label: 'Guest (Local)', mode: 'local' })
           })
-      } else if (fbUser.isAnonymous) {
+        return
+      }
+
+      if (fbUser.isAnonymous) {
+        if (currentSession?.mode === 'firebase') {
+          await logoutUser()
+          if (!active) return
+          setSessionUser(null)
+          setPendingEvents([])
+          switchAccountScope(null, leaderboardEntriesRef.current)
+        }
         setPlayer({
           uid: fbUser.uid,
           label: `Citizen #${fbUser.uid.slice(0, 6)}`,
           mode: 'firebase',
         })
-      } else if (sessionUser?.mode === 'firebase' && sessionUser.uid !== fbUser.uid) {
-        logoutUser()
-        setSessionUser(null)
-        setPendingEvents([])
+        return
+      }
+
+      // Non-anonymous Firebase user: recover session if localStorage was cleared or mismatched!
+      if (
+        !currentSession ||
+        currentSession.mode !== 'firebase' ||
+        currentSession.uid !== fbUser.uid
+      ) {
+        const recovered = await recoverSessionFromFirebaseUser(fbUser)
+        if (!active) return
+        if (recovered) {
+          setSessionUser(recovered)
+          setPendingEvents((prev) => prev.filter((ev) => ev.cityId === recovered.cityId))
+          switchAccountScope(recovered, leaderboardEntriesRef.current)
+          setSelectedCityId(recovered.cityId)
+        } else {
+          setSessionUser(null)
+          setPendingEvents([])
+          switchAccountScope(null, leaderboardEntriesRef.current)
+        }
       }
     })
 
@@ -214,7 +321,8 @@ function App() {
       active = false
       unsubAuth()
     }
-  }, [sessionUser])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // Ensure a returning user's custom Home City is recreated if missing on initial mount.
   useEffect(() => {
@@ -224,10 +332,11 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionUser?.cityId, existingCityIds])
 
-  // Auto-hurdles pause while actively inside a mini-game (only tick in 3D Hub) & cap at 2 below L21.
+  // Auto-hurdles pause inside mini-games AND when browser tab is hidden, capped at 2 below L21.
   useEffect(() => {
     if (activeGame !== 'hub') return undefined
     const timer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return
       setCityStates((prev) => {
         const cur = prev[activePlayableCityId]
         const maxHurdles = (cur?.level || 1) <= 20 ? 2 : 3
@@ -240,10 +349,15 @@ function App() {
     return () => clearInterval(timer)
   }, [activePlayableCityId, activeGame])
 
-  // Persist city progress locally and hydrate upward whenever Firestore/leaderboard entries update.
+  // Persist city progress cleanly under the active account scope + persist queued events.
   useEffect(() => {
-    saveCityStates(cityStates)
-  }, [cityStates])
+    if (stateScope !== ownerScope) return
+    saveCityStates(cityStates, stateScope)
+  }, [cityStates, stateScope, ownerScope])
+
+  useEffect(() => {
+    savePendingEvents(pendingEvents)
+  }, [pendingEvents])
 
   useEffect(() => {
     setCityStates((prev) => hydrateCityStatesFromLeaderboard(prev, leaderboardEntries))
@@ -303,23 +417,26 @@ function App() {
     if (!session?.cityId) return
     if (existingCityIds.has(session.cityId)) return
 
-    const newCity = buildCustomCity({
-      name: session.cityName || session.cityId,
-      state: session.cityState || 'India',
-      nickname: session.cityNickname || 'Swachh City',
-      lat: Number.isFinite(session.cityLat) ? session.cityLat : 22.5,
-      lng: Number.isFinite(session.cityLng) ? session.cityLng : 79.0,
-      landmark: session.landmarkName || `${session.cityName} Heritage Square`,
-    })
-
-    const nextCustom = [...customCities, newCity]
+    const newCity = buildCityFromSession(session)
+    const scope = session.uid || 'guest'
+    const nextCustom = [...customCitiesRef.current, newCity]
     customCitiesRef.current = nextCustom
     setCustomCities(nextCustom)
-    saveCustomCities(nextCustom)
-    setCityStates((prev) => ({ ...prev, [newCity.id]: resetCityState(newCity) }))
-    setLeaderboardEntries((prev) => ({
+    saveCustomCities(nextCustom, scope)
+
+    const baseState = resetCityState(newCity)
+    const hydratedMap = hydrateCityStatesFromLeaderboard(
+      { [newCity.id]: baseState },
+      leaderboardEntriesRef.current,
+    )
+    setCityStates((prev) => ({
       ...prev,
+      [newCity.id]: hydratedMap[newCity.id] || baseState,
+    }))
+    // Spread defaults FIRST so existing authoritative server scores are never overwritten!
+    setLeaderboardEntries((prev) => ({
       ...buildDefaultLeaderboard([newCity]),
+      ...prev,
     }))
   }
 
@@ -397,14 +514,23 @@ function App() {
   }
 
   function handleAuthSuccess(session) {
-    ensureCityCreatedFromSession(session)
-    setSessionUser(session)
+    const discardedCount = pendingEventsRef.current.filter(
+      (ev) => ev.cityId !== session.cityId,
+    ).length
     setPendingEvents((prev) => prev.filter((ev) => ev.cityId === session.cityId))
+    switchAccountScope(session, leaderboardEntriesRef.current)
+    setSessionUser(session)
     setShowAuthModal(false)
     setSelectedCityId(session.cityId)
     setActiveGame('hub')
     playDholCelebration()
-    spawnPopup(`Welcome @${session.userId} · ${session.cityName} Ready! 🏙️`, 'good', '26%')
+    spawnPopup(
+      discardedCount > 0
+        ? `Welcome @${session.userId}! (${discardedCount} non-home guest game${discardedCount === 1 ? '' : 's'} cleared)`
+        : `Welcome @${session.userId} · ${session.cityName} Ready! 🏙️`,
+      'good',
+      '26%',
+    )
   }
 
   async function handleLogout() {
@@ -413,6 +539,8 @@ function App() {
     setPendingEvents([])
     setSyncMessage('')
     setActiveGame('hub')
+    switchAccountScope(null, leaderboardEntriesRef.current)
+    setSelectedCityId('jaipur')
     playClick()
     spawnPopup('Logged out safely!', 'horn', '26%')
   }
@@ -572,12 +700,13 @@ function App() {
       const catalogMatch = POPULAR_INDIAN_CITIES.find(
         (c) => c.name.toLowerCase() === (boardEntry.name || '').toLowerCase(),
       )
+      const boardCoords = normalizeCoordinates(boardEntry.coordinates)
       const previewCity = buildCustomCity({
         name: boardEntry.name || cityId,
         state: boardEntry.state || catalogMatch?.state || 'India',
         nickname: catalogMatch?.nickname || 'Swachh City',
-        lat: catalogMatch?.lat ?? 22.5,
-        lng: catalogMatch?.lng ?? 79.0,
+        lat: boardCoords ? boardCoords[0] : (catalogMatch?.lat ?? 22.5),
+        lng: boardCoords ? boardCoords[1] : (catalogMatch?.lng ?? 79.0),
         landmark: catalogMatch?.landmark || `${boardEntry.name || cityId} Heritage Square`,
       })
       const basePreview = resetCityState(previewCity)
@@ -651,48 +780,78 @@ function App() {
   }
 
   async function handleSyncBatch() {
-    if (!pendingEvents.length || isSyncing) return
-    if (leaderboardMode === 'firebase' && !sessionUser) {
+    const eventsSnapshot = pendingEventsRef.current
+    if (!eventsSnapshot.length || isSyncingRef.current) return
+    if (isFirebaseConfigured && (!sessionUser || sessionUser.mode !== 'firebase')) {
       playClick()
       setShowAuthModal(true)
       return
     }
+
+    const eligibleEvents = sessionUser?.cityId
+      ? eventsSnapshot.filter((ev) => ev.cityId === sessionUser.cityId)
+      : eventsSnapshot
+    const chunks = chunkMissionEvents(eligibleEvents, 25, 14000)
+    if (!chunks.length) {
+      setPendingEvents([])
+      return
+    }
+
+    isSyncingRef.current = true
     setIsSyncing(true)
     setSyncMessage('')
+
+    let runningEntries = leaderboardEntriesRef.current
+    let runningUsers = userLeaderboardRef.current
+    let totalSynced = 0
+    let lastMode = leaderboardMode
+
     try {
-      const result = await flushMissionBatch({
-        uid: sessionUser?.uid || player?.uid,
-        sessionUser,
-        pendingEvents,
-        cities: allBaseCities,
-        currentEntries: leaderboardEntries,
-        currentUsers: userLeaderboard,
-      })
-      setLeaderboardEntries(result.entries)
-      setUserLeaderboard(result.users)
-      setPendingEvents([])
+      for (const chunk of chunks) {
+        const result = await flushMissionBatch({
+          uid: sessionUser?.uid || player?.uid,
+          sessionUser,
+          pendingEvents: chunk,
+          cities: allBaseCities,
+          currentEntries: runningEntries,
+          currentUsers: runningUsers,
+        })
+        runningEntries = result.entries
+        runningUsers = result.users
+        totalSynced += result.syncedCount
+        lastMode = result.mode
+
+        const syncedIds = new Set(chunk.map((e) => e.id))
+        setLeaderboardEntries(runningEntries)
+        setUserLeaderboard(runningUsers)
+        setPendingEvents((prev) => prev.filter((ev) => !syncedIds.has(ev.id)))
+      }
+
       playSuccess(streak + 1)
       setSyncMessage(
-        `Synced ${result.syncedCount} game${result.syncedCount === 1 ? '' : 's'} to City & Citizen rankings${result.mode === 'firebase' ? ' (Firebase)!' : ' (local preview).'}`,
+        `Synced ${totalSynced} game${totalSynced === 1 ? '' : 's'} to City & Citizen rankings${lastMode === 'firebase' ? ' (Firebase)!' : ' (local preview).'}`,
       )
     } catch (err) {
       playFail()
       triggerShake()
       setSyncMessage(
-        err?.message || 'Could not sync right now — your scores remain queued safely.',
+        totalSynced > 0
+          ? `Synced ${totalSynced} games; remaining games stayed queued (${err?.message || 'network retry needed'}).`
+          : err?.message || 'Could not sync right now — your scores remain queued safely.',
       )
     } finally {
+      isSyncingRef.current = false
       setIsSyncing(false)
     }
   }
 
   function handleResetLocalBoard() {
     playClick()
-    clearSavedCityStates()
+    clearSavedCityStates(ownerScope)
     const reset = resetLocalLeaderboard(allBaseCities)
     setLeaderboardEntries(reset.entries)
     setUserLeaderboard(reset.users)
-    setCityStates(createInitialCityStates(allBaseCities))
+    setCityStates(createInitialCityStates(allBaseCities, ownerScope))
     setStreak(0)
     setMissionCounter(0)
     setPendingEvents([])
@@ -707,6 +866,7 @@ function App() {
         <AuthModal
           cities={allBaseCities}
           defaultCityId={selectedCity?.id}
+          pendingEvents={pendingEvents}
           onClose={() => setShowAuthModal(false)}
           onAuthSuccess={handleAuthSuccess}
         />
@@ -721,6 +881,10 @@ function App() {
         sessionUser={sessionUser}
         onOpenAuth={() => setShowAuthModal(true)}
         onLogout={handleLogout}
+        pendingCount={pendingEvents.length}
+        isSyncing={isSyncing}
+        onQuickSync={handleSyncBatch}
+        needsAuthForSync={isFirebaseConfigured && (!sessionUser || sessionUser.mode !== 'firebase')}
       />
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-3 sm:px-6 pt-3 sm:pt-4 pb-8 flex flex-col gap-5">
@@ -728,7 +892,11 @@ function App() {
         {selectedCity && (
           <section className="overflow-hidden rounded-3xl border-[3px] border-ink bg-white shadow-[6px_6px_0_#1F2A24]">
             <div className="flex items-center justify-between gap-2 border-b-[3px] border-ink bg-ink px-3 py-2">
-              <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5">
+              <div
+                role="tablist"
+                aria-label="Arcade Game Modes"
+                className="flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5"
+              >
                 {ARCADE_MODES.map((mode) => {
                   const isActive = activeGame === mode.id
                   const isLocked = isVisitingOtherCity && mode.id !== 'hub'
@@ -736,6 +904,9 @@ function App() {
                     <button
                       key={mode.id}
                       type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      aria-disabled={isLocked}
                       onClick={() => handleSelectGameTab(mode.id)}
                       className={`shrink-0 whitespace-nowrap rounded-xl border-2 px-2.5 py-1.5 text-[11px] font-black transition-all ${
                         isLocked

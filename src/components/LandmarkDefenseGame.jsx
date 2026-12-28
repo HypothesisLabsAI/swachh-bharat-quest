@@ -427,7 +427,7 @@ function LandmarkDefenseGame({ city, onComplete }) {
       {phase === 'intro' && (
         <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/65 px-4 text-center backdrop-blur-[2px]">
           <span className="mb-2 -skew-x-6 rounded-lg border-2 border-ink bg-sky-300 px-3 py-1 text-[11px] font-black uppercase text-ink">
-            Landmark Defense · Aim &amp; Shoot
+            Heritage Zone · Chappal &amp; Challan
           </span>
           <h3 className="text-3xl font-black text-white drop-shadow-[3px_3px_0_#111] sm:text-4xl">
             Chappal &amp; Challan 🩴

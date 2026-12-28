@@ -61,43 +61,51 @@ function IndiaMap({ cities, selectedCityId, onSelectCity }) {
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
 
-          {cities.map((city) => {
-            const tier = getCleanlinessTier(city.stats.cleanlinessScore)
-            const prog = getLevelProgressFromXp(city.totalXp || 0)
-            const isSelected = city.id === selectedCityId
-
-            return (
-              <CircleMarker
-                key={city.id}
-                center={city.coordinates}
-                radius={isSelected ? 14 : 10}
-                pathOptions={{
-                  color: isSelected ? '#1F2A24' : '#ffffff',
-                  weight: isSelected ? 3.5 : 2.5,
-                  fillColor: tier.color,
-                  fillOpacity: isSelected ? 0.95 : 0.85,
-                }}
-                eventHandlers={{
-                  click: () => onSelectCity(city.id),
-                }}
-              >
-                <Tooltip direction="top" offset={[0, -10]} opacity={0.96}>
-                  <div className="text-xs leading-snug">
-                    <div className="font-bold text-ink">{city.name}</div>
-                    <div>
-                      Cleanliness:{' '}
-                      <span className="font-semibold">
-                        {city.stats.cleanlinessScore}%
-                      </span>
-                    </div>
-                    <div className="font-semibold" style={{ color: prog.tier.color }}>
-                      L{prog.level}/{MAX_CITY_LEVEL} · {prog.tier.label}
-                    </div>
-                  </div>
-                </Tooltip>
-              </CircleMarker>
+          {cities
+            .filter(
+              (city) =>
+                Array.isArray(city.coordinates) &&
+                city.coordinates.length === 2 &&
+                Number.isFinite(city.coordinates[0]) &&
+                Number.isFinite(city.coordinates[1]),
             )
-          })}
+            .map((city) => {
+              const tier = getCleanlinessTier(city.stats.cleanlinessScore)
+              const prog = getLevelProgressFromXp(city.totalXp || 0)
+              const isSelected = city.id === selectedCityId
+
+              return (
+                <CircleMarker
+                  key={city.id}
+                  center={city.coordinates}
+                  radius={isSelected ? 14 : 10}
+                  pathOptions={{
+                    color: isSelected ? '#1F2A24' : '#ffffff',
+                    weight: isSelected ? 3.5 : 2.5,
+                    fillColor: tier.color,
+                    fillOpacity: isSelected ? 0.95 : 0.85,
+                  }}
+                  eventHandlers={{
+                    click: () => onSelectCity(city.id),
+                  }}
+                >
+                  <Tooltip direction="top" offset={[0, -10]} opacity={0.96}>
+                    <div className="text-xs leading-snug">
+                      <div className="font-bold text-ink">{city.name}</div>
+                      <div>
+                        Cleanliness:{' '}
+                        <span className="font-semibold">
+                          {city.stats.cleanlinessScore}%
+                        </span>
+                      </div>
+                      <div className="font-semibold" style={{ color: prog.tier.color }}>
+                        L{prog.level}/{MAX_CITY_LEVEL} · {prog.tier.label}
+                      </div>
+                    </div>
+                  </Tooltip>
+                </CircleMarker>
+              )
+            })}
         </MapContainer>
       </div>
 

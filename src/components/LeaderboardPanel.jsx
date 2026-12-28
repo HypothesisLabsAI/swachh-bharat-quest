@@ -1,6 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { getCleanlinessTier } from '../data/cities'
-import { MAX_CITY_LEVEL, getLevelProgressFromXp, getStarterXpForScore } from '../engine/progressionEngine'
+import {
+  MAX_CITY_LEVEL,
+  getLevelProgressFromXp,
+  getStarterXpForScore,
+  getTierForLevel,
+} from '../engine/progressionEngine'
+import { isFirebaseConfigured } from '../services/firebase'
 import {
   rankLeaderboardEntries,
   rankUserEntries,
@@ -35,19 +41,28 @@ function LeaderboardPanel({
 }) {
   const [boardTab, setBoardTab] = useState('cities')
   const [gameFilter, setGameFilter] = useState('all')
+  const [confirmReset, setConfirmReset] = useState(false)
 
   const liveById = Object.fromEntries(liveCities.map((c) => [c.id, c]))
   const rankedCities = rankLeaderboardEntries(entries)
   const rankedUsers = rankUserEntries(users, gameFilter)
   const isFirebase = mode === 'firebase'
+  const isCloudMode = isFirebase || isFirebaseConfigured
+
+  useEffect(() => {
+    if (!confirmReset) return undefined
+    const timer = setTimeout(() => setConfirmReset(false), 4000)
+    return () => clearTimeout(timer)
+  }, [confirmReset])
 
   function getCityLevelInfo(entry) {
     const live = liveById[entry.id]
     const xp = live?.totalXp ?? getStarterXpForScore(entry.cleanlinessScore)
     const prog = getLevelProgressFromXp(xp)
+    const resolvedLevel = Math.max(live?.level || 1, entry.level || 1, prog.level)
     return {
-      level: Math.max(live?.level || 1, prog.level),
-      tier: prog.tier,
+      level: resolvedLevel,
+      tier: getTierForLevel(resolvedLevel),
     }
   }
 
@@ -66,7 +81,11 @@ function LeaderboardPanel({
                   : 'bg-amber-200 text-ink'
               }`}
             >
-              {isFirebase ? 'Live · Firebase' : '⚠️ Browser-Only Local Preview'}
+              {isFirebase
+                ? 'Live · Firebase'
+                : isCloudMode
+                  ? '⏳ Cloud Offline (Reconnecting...)'
+                  : '⚠️ Browser-Only Local Preview'}
             </span>
           </div>
           <p className="mt-0.5 text-xs font-semibold text-ink/65">
@@ -94,10 +113,10 @@ function LeaderboardPanel({
           <button
             type="button"
             disabled={pendingCount === 0 || isSyncing}
-            onClick={isFirebase && !sessionUser && pendingCount > 0 ? onOpenAuth : onSyncBatch}
+            onClick={isCloudMode && !sessionUser && pendingCount > 0 ? onOpenAuth : onSyncBatch}
             className={`rounded-xl border-2 border-ink px-4 py-1.5 text-xs font-black transition-transform ${
               pendingCount > 0 && !isSyncing
-                ? isFirebase && !sessionUser
+                ? isCloudMode && !sessionUser
                   ? 'cursor-pointer bg-saffron text-ink shadow-[2px_2px_0_#111] hover:-translate-y-0.5'
                   : 'cursor-pointer bg-emerald-india text-white shadow-[2px_2px_0_#111] hover:-translate-y-0.5'
                 : 'cursor-not-allowed bg-cream-warm text-ink/45'
@@ -106,31 +125,51 @@ function LeaderboardPanel({
             {isSyncing
               ? 'Syncing...'
               : pendingCount > 0
-                ? isFirebase && !sessionUser
+                ? isCloudMode && !sessionUser
                   ? `Login to Sync (${pendingCount})`
                   : `Sync Batch (${pendingCount})`
                 : 'All Synced'}
           </button>
 
-          {!isFirebase && (
+          {!isCloudMode && (
             <button
               type="button"
-              onClick={onResetLocal}
-              className="cursor-pointer rounded-xl border-2 border-ink bg-cream px-3 py-1.5 text-xs font-bold text-ink hover:bg-saffron"
+              onClick={() => {
+                if (!confirmReset) {
+                  setConfirmReset(true)
+                  return
+                }
+                setConfirmReset(false)
+                onResetLocal()
+              }}
+              className={`cursor-pointer rounded-xl border-2 border-ink px-3 py-1.5 text-xs font-bold ${
+                confirmReset
+                  ? 'bg-red-600 text-white hover:bg-red-700'
+                  : 'bg-cream text-ink hover:bg-saffron'
+              }`}
             >
-              Reset
+              {confirmReset ? 'Click Again to Confirm Reset' : 'Reset'}
             </button>
           )}
         </div>
       </div>
 
-      {/* Prominent honest notice when running without Firebase cloud keys */}
+      {/* Prominent honest notice when running offline or in browser-only preview */}
       {!isFirebase && (
         <div className="mt-3 rounded-xl border-2 border-amber-400 bg-amber-50 px-3.5 py-2 text-[11px] font-bold text-ink/85">
-          ℹ️ <strong>Local Preview Mode:</strong> Scores and accounts are stored{' '}
-          <strong>only in this browser</strong> (not shared globally yet). Connect Firebase
-          keys in <code className="rounded bg-amber-100 px-1">.env.local</code> for live
-          multi-player India-wide rankings!
+          {isCloudMode ? (
+            <>
+              ⏳ <strong>Cloud Sync Offline:</strong> Showing cached rankings while reconnecting to
+              Firebase. Your queued games remain saved locally and will sync once online.
+            </>
+          ) : (
+            <>
+              ℹ️ <strong>Local Preview Mode:</strong> Scores and accounts are stored{' '}
+              <strong>only in this browser</strong> (not shared globally yet). Connect Firebase
+              keys in <code className="rounded bg-amber-100 px-1">.env.local</code> for live
+              multi-player India-wide rankings!
+            </>
+          )}
         </div>
       )}
 
@@ -163,7 +202,7 @@ function LeaderboardPanel({
         <div className="mt-3 rounded-xl border-2 border-ink/15 bg-cream px-3.5 py-2 text-xs font-semibold text-ink/80">
           {syncMessage ? (
             <span className="font-black text-emerald-india">{syncMessage}</span>
-          ) : isFirebase && !sessionUser ? (
+          ) : isCloudMode && !sessionUser ? (
             <span>
               <strong className="text-saffron-deep">
                 {pendingCount} game{pendingCount === 1 ? '' : 's'} queued
@@ -175,7 +214,9 @@ function LeaderboardPanel({
               <strong className="text-saffron-deep">
                 {pendingCount} game{pendingCount === 1 ? '' : 's'} queued
               </strong>{' '}
-              — click <strong>Sync Batch</strong> to update both City &amp; User rankings cleanly.
+              {pendingCount >= 20
+                ? '— approaching 25-event batch size; sync now (auto-chunks safely)!'
+                : '— click Sync Batch to update both City & User rankings cleanly.'}
             </span>
           )}
         </div>
@@ -183,6 +224,9 @@ function LeaderboardPanel({
 
       {boardTab === 'cities' && (
         <>
+          <p className="mt-3 text-[11px] font-bold text-ink/60">
+            Ranking formula: <span className="font-black text-ink/80">Combined Score = (Cleanliness% × 10) + Citizen Pts</span>. Click any city to inspect it.
+          </p>
           {/* Mobile card list (zero horizontal clipping on 390px screens!) */}
           <div className="mt-4 space-y-2 sm:hidden">
             {rankedCities.map((entry, index) => {
@@ -251,8 +295,17 @@ function LeaderboardPanel({
                   return (
                     <tr
                       key={entry.id}
+                      tabIndex={0}
+                      role="button"
+                      aria-label={`Inspect ${entry.name}, rank ${index + 1}`}
                       onClick={() => onSelectCity(entry.id)}
-                      className={`cursor-pointer transition-colors ${
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault()
+                          onSelectCity(entry.id)
+                        }
+                      }}
+                      className={`cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-saffron ${
                         isSelected ? 'bg-emerald-india/10' : 'hover:bg-cream'
                       }`}
                     >
@@ -359,8 +412,10 @@ function LeaderboardPanel({
                       <th className="py-2 pr-3">Rank</th>
                       <th className="py-2 px-3">Citizen</th>
                       <th className="py-2 px-3">Home City</th>
-                      <th className="py-2 px-3 text-center">Score</th>
-                      <th className="py-2 pl-3 text-center">Games</th>
+                      <th className="py-2 px-3 text-center">
+                        {gameFilter === 'all' ? 'Total Score' : 'Best Score'}
+                      </th>
+                      <th className="py-2 pl-3 text-center">Total Games</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-cream-warm/80">
@@ -372,7 +427,9 @@ function LeaderboardPanel({
                         <td className="py-2.5 pr-3 font-black">{MEDALS[index] || `#${index + 1}`}</td>
                         <td className="py-2.5 px-3">
                           <div className="font-black text-ink">@{u.userId}</div>
-                          <div className="text-[11px] text-ink/60">Verified Citizen</div>
+                          <div className="text-[11px] text-ink/60">
+                            {isFirebase ? 'Verified Citizen' : 'Local Citizen'}
+                          </div>
                         </td>
                         <td className="py-2.5 px-3 text-xs font-bold text-ink/80">
                           {u.cityName}

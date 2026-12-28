@@ -25,11 +25,12 @@ Act as a patient, step-by-step coding mentor. The developer is a beginner buildi
 - [x] **Milestone 5:** Polish `README.md`, write `CONTRIBUTING.md` (how to add a city via PR), and deploy free on Vercel or Firebase Hosting.
 
 ## Current Status & Resume Point
-- **Last Updated:** 2026-12-27
-- **Active Branch:** `main` (security & privacy hardening merged & pushed to `origin/main`: zero PII in public leaderboards, bounded `firestore.rules` batch/score deltas, `SECURITY.md`).
+- **Last Updated:** 2026-12-28
+- **Active Branch:** `main` (Sprint 1 reliability, persistent/chunked sync queue, scoped multi-account isolation, auth recovery & error mapping, OSM search timeout, remote city coords, leaderboard clarity, and copy/a11y fixes completed).
 - **Git State:** Clean on `main` — `.env.local` strictly gitignored, zero API keys or private credentials in Git history.
 - **Live Cloud Infrastructure:**
   - **Firebase Spark Plan project:** `swachh-bharat-quest` (`asia-south1` Mumbai, Auth `Email/Password` + `Anonymous`, `swachh-web`, `swachh-bharat-quest.vercel.app` Authorized Domain, final tightened `firestore.rules` published with `0` errors).
   - **Vercel Production (`https://swachh-bharat-quest.vercel.app/`):** Auto-deploys `main` with `Live · Firebase`, strict CSP, and P0–P3 features.
-- **Future Community PR Roadmap:**
-  - Optional future milestones: custom user-uploaded Indian meme soundboard mixer, animated canvas litter-bug sprites in `Chappal & Challan`, Vitest CI suite, and community city PRs (`CONTRIBUTING.md`).
+- **Next Milestone / Sprints:**
+  - **Sprint 2:** Animated canvas litter-bug sprites & multi-city monuments in `Chappal & Challan`, unified Pause/Post-Round UX, and `Swachh Tamasha` / `Gaadiwala Aaya!` / `Nala Safai Rush` gameplay upgrades.
+  - **Sprint 3–4:** Custom user-uploaded Indian meme soundboard mixer, daily streaks & canvas scorecard share, automated CI tests (`node --test` / Vitest), and docs/release polish.

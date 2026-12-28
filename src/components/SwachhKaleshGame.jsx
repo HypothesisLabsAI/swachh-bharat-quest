@@ -1366,7 +1366,7 @@ function SwachhKaleshGame({ city, onComplete }) {
             </span>
           </div>
           <p className="mt-2 max-w-md text-xs font-bold text-cream/90">
-            Stats &amp; prize cash added to {city.name}! Check the map &amp; leaderboard below.
+            XP &amp; Cleanliness added to {city.name}! Check the map &amp; leaderboard below.
           </p>
           <button
             type="button"

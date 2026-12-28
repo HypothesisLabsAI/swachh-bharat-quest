@@ -4,9 +4,17 @@ import { getCityStars } from '../engine/cleanlinessEngine'
 
 function StarStrip({ count }) {
   return (
-    <span className="inline-flex items-center gap-0.5 text-sm" aria-label={`${count} out of 3 stars`}>
+    <span
+      role="img"
+      className="inline-flex items-center gap-0.5 text-sm"
+      aria-label={`${count} out of 3 stars`}
+    >
       {[1, 2, 3].map((n) => (
-        <span key={n} className={n <= count ? 'opacity-100' : 'opacity-25 grayscale'}>
+        <span
+          key={n}
+          aria-hidden="true"
+          className={n <= count ? 'opacity-100' : 'opacity-25 grayscale'}
+        >
           ⭐
         </span>
       ))}
