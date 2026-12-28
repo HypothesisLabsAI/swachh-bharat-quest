@@ -126,10 +126,13 @@ export const KALESH_PICKUP_LEGEND = [
   { id: 'pichkari', icon: '🫗', label: 'Pichkari Splat', effect: 'TRAP: Splashes Screen!', ring: 'red' },
 ]
 
-// Shared Three.js disposal helper — frees GPU geometries, materials & CanvasTextures cleanly.
+// Shared Three.js disposal helper — frees InstancedMesh VBOs, geometries, materials & CanvasTextures cleanly.
 export function disposeThreeTree(root) {
   if (!root) return
   root.traverse((obj) => {
+    if (obj.isInstancedMesh) {
+      obj.dispose()
+    }
     if (obj.geometry) {
       obj.geometry.dispose()
     }

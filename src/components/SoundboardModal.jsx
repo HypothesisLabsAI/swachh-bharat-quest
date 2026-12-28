@@ -99,10 +99,15 @@ function SoundboardModal({ soundEnabled, onToggleSound, onClose }) {
 
   async function handleResetSlot(slotId) {
     if (busySlot) return
+    setBusySlot(slotId)
     setError('')
-    await removeCustomClip(slotId)
-    setSlots(getCustomClipSlots())
-    setStatus(`Reset ${slotId} slot to built-in Web Audio SFX.`)
+    try {
+      await removeCustomClip(slotId)
+      setSlots(getCustomClipSlots())
+      setStatus(`Reset ${slotId} slot to built-in Web Audio SFX.`)
+    } finally {
+      setBusySlot('')
+    }
   }
 
   return (

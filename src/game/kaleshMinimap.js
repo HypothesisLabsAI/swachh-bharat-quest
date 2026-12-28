@@ -1,6 +1,6 @@
 // Circular GPS radar minimap renderer for Galli Race 3D.
 export function drawKaleshMinimap(canvas, { sim, pickups, obstacles, raceLength }) {
-  if (!canvas) return
+  if (!canvas || !sim || canvas.width < 8) return
   const ctx = canvas.getContext('2d')
   if (!ctx) return
 
@@ -39,7 +39,9 @@ export function drawKaleshMinimap(canvas, { sim, pickups, obstacles, raceLength 
         ? '#ef4444'
         : p.type === 'chai'
           ? '#fbbf24'
-          : '#10b981'
+          : p.type === 'chappal'
+            ? '#38bdf8'
+            : '#10b981'
     ctx.beginPath()
     ctx.arc(cx + p.x * scaleX, cy + 28 + dz * scaleZ, 2.7, 0, Math.PI * 2)
     ctx.fill()

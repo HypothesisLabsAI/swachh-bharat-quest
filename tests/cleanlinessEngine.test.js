@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { getCumulativeXpForLevel } from '../src/engine/progressionEngine.js'
 import {
   KACHRA_GAADI_ITEMS,
   NALA_BLITZ_DRAINS,
@@ -14,6 +15,7 @@ import {
   clearSavedCityStates,
   getCityStars,
   getMayorRank,
+  hydrateCityStatesFromLeaderboard,
   loadSavedCityStates,
   resetCityState,
   saveCityStates,
@@ -185,4 +187,32 @@ test('scoped city state persistence isolates accounts and buildCityShareText sta
   assert.match(text, /#2/)
   assert.match(text, /#1 Indore/)
   assert.ok(!text.includes('\u0007'))
+})
+
+test('hydrateCityStatesFromLeaderboard upgrades higher server stats without ever regressing higher local progress', () => {
+  const lowLocal = makeSampleCity(52)
+  const level10Xp = getCumulativeXpForLevel(10)
+  const highLocal = {
+    ...makeSampleCity(91),
+    level: 10,
+    totalXp: level10Xp,
+    stats: { ...makeSampleCity(91).stats, cleanlinessScore: 91 },
+  }
+
+  const highLocalMap = { jaipur: highLocal }
+  const unchanged = hydrateCityStatesFromLeaderboard(
+    highLocalMap,
+    { jaipur: { id: 'jaipur', level: 3, cleanlinessScore: 45 } },
+  )
+  assert.equal(unchanged, highLocalMap)
+  assert.equal(unchanged.jaipur.level, 10)
+  assert.equal(unchanged.jaipur.stats.cleanlinessScore, 91)
+
+  const upgraded = hydrateCityStatesFromLeaderboard(
+    { jaipur: lowLocal },
+    { jaipur: { id: 'jaipur', level: 7, cleanlinessScore: 84 } },
+  )
+  assert.equal(upgraded.jaipur.level, 7)
+  assert.equal(upgraded.jaipur.stats.cleanlinessScore, 84)
+  assert.ok(upgraded.jaipur.totalXp > lowLocal.totalXp)
 })

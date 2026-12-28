@@ -21,7 +21,7 @@ function makeSignTexture(text, bg = '#046A38', fg = '#FFF8EC', width = 256, heig
   ctx.font = `900 ${Math.round(height * 0.44)}px system-ui, sans-serif`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  ctx.fillText(text, width / 2, height / 2 + 2)
+  ctx.fillText(text, width / 2, height / 2 + 2, width - 24)
   const tex = new THREE.CanvasTexture(canvas)
   tex.colorSpace = THREE.SRGBColorSpace
   return tex
@@ -328,6 +328,9 @@ export function buildRaceWorld(scene, city, theme) {
   dashInst.instanceMatrix.needsUpdate = true
   curbInstA.instanceMatrix.needsUpdate = true
   curbInstB.instanceMatrix.needsUpdate = true
+  dashInst.computeBoundingSphere()
+  curbInstA.computeBoundingSphere()
+  curbInstB.computeBoundingSphere()
   scene.add(dashInst, curbInstA, curbInstB)
 
   // Elevated Metro Viaduct + Instanced Pillars + Moving Train
@@ -353,6 +356,7 @@ export function buildRaceWorld(scene, city, theme) {
   }
   pillarInst.count = pIdx
   pillarInst.instanceMatrix.needsUpdate = true
+  pillarInst.computeBoundingSphere()
   scene.add(pillarInst)
 
   const metroTrain = new THREE.Group()
@@ -473,6 +477,10 @@ export function buildRaceWorld(scene, city, theme) {
   crownInst.instanceMatrix.needsUpdate = true
   poleInst.instanceMatrix.needsUpdate = true
   bulbInst.instanceMatrix.needsUpdate = true
+  trunkInst.computeBoundingSphere()
+  crownInst.computeBoundingSphere()
+  poleInst.computeBoundingSphere()
+  bulbInst.computeBoundingSphere()
   scene.add(trunkInst, crownInst, poleInst, bulbInst)
 
   // Overhead City Highway Sign Gantry at 120m

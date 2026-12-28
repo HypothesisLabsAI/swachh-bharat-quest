@@ -740,12 +740,14 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
       }
 
       renderer.render(scene, camera)
-      drawKaleshMinimap(minimapRef.current, {
-        sim,
-        pickups,
-        obstacles,
-        raceLength: RACE_LENGTH_METERS,
-      })
+      if (curPhase === 'racing' || curPhase === 'countdown') {
+        drawKaleshMinimap(minimapRef.current, {
+          sim,
+          pickups,
+          obstacles,
+          raceLength: RACE_LENGTH_METERS,
+        })
+      }
     }
 
     rafId = requestAnimationFrame(animate)

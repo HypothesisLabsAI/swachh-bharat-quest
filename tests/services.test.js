@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  buildDefaultLeaderboard,
   chunkMissionEvents,
+  flushMissionBatch,
   loadPendingEvents,
   normalizeCoordinates,
   rankLeaderboardEntries,
@@ -16,9 +18,14 @@ import {
 } from '../src/services/citySearchService.js'
 import {
   checkPasswordStrength,
+  clearStoredSession,
+  getLockoutRemainingSeconds,
+  getStoredSession,
   isValidEmail,
   isValidUserId,
+  loginUser,
   normalizeUserId,
+  registerUser,
   sanitizeText,
 } from '../src/services/authService.js'
 
@@ -162,4 +169,125 @@ test('authService helpers sanitize input and validate IDs, emails, and password 
   assert.equal(isValidEmail('invalid@'), false)
   assert.equal(checkPasswordStrength('Weak1').ok, false)
   assert.equal(checkPasswordStrength('Swachh2026!').ok, true)
+})
+
+test('flushMissionBatch updates local rankings and enforces the one-city lock', async () => {
+  const restore = installMemoryStorage()
+  try {
+    const cities = [
+      { id: 'jaipur', name: 'Jaipur', state: 'Rajasthan', coordinates: [26.91, 75.79], stats: { cleanlinessScore: 60 } },
+      { id: 'indore', name: 'Indore', state: 'Madhya Pradesh', coordinates: [22.72, 75.86], stats: { cleanlinessScore: 90 } },
+    ]
+    const initialEntries = buildDefaultLeaderboard(cities)
+    const sessionUser = {
+      uid: 'local_clean_bot',
+      userId: 'clean_bot',
+      cityId: 'jaipur',
+      cityName: 'Jaipur',
+      mode: 'local',
+    }
+
+    const res = await flushMissionBatch({
+      uid: sessionUser.uid,
+      sessionUser,
+      pendingEvents: [
+        {
+          id: 'ev-1',
+          cityId: 'jaipur',
+          cityName: 'Jaipur',
+          cityState: 'Rajasthan',
+          type: 'swachh-kalesh',
+          points: 320,
+          cleanlinessScore: 74,
+          level: 4,
+          levelLabel: 'Starter Ward',
+        },
+        {
+          id: 'ev-foreign',
+          cityId: 'indore',
+          cityName: 'Indore',
+          cityState: 'Madhya Pradesh',
+          type: 'swachh-kalesh',
+          points: 999,
+          cleanlinessScore: 95,
+          level: 12,
+        },
+      ],
+      cities,
+      currentEntries: initialEntries,
+      currentUsers: {},
+    })
+
+    assert.equal(res.mode, 'local')
+    assert.equal(res.syncedCount, 1)
+    assert.equal(res.entries.jaipur.citizenPoints, 320)
+    assert.equal(res.entries.jaipur.missionsCompleted, 1)
+    assert.equal(res.entries.indore.citizenPoints, 0)
+    assert.equal(res.entries.indore.missionsCompleted, 0)
+    assert.equal(res.users.clean_bot.totalScore, 320)
+    assert.equal(res.users.clean_bot.gameBests['swachh-kalesh'], 320)
+  } finally {
+    restore()
+  }
+})
+
+test('authService local registration, login, duplicate guard, and 5-try lockout work cleanly', async () => {
+  const restore = installMemoryStorage()
+  try {
+    const reg = await registerUser({
+      fullName: 'Aanya Sharma',
+      userId: '@Aanya_Clean',
+      email: 'aanya@example.in',
+      cityId: 'indore',
+      cityName: 'Indore',
+      cityState: 'Madhya Pradesh',
+      cityLat: 22.72,
+      cityLng: 75.86,
+      cityNickname: 'Cleanest City',
+      landmarkName: 'Rajwada Square',
+      password: 'Swachh2026!',
+    })
+    assert.equal(reg.userId, 'aanya_clean')
+    assert.equal(reg.mode, 'local')
+    assert.equal(getStoredSession()?.cityId, 'indore')
+
+    await assert.rejects(
+      () =>
+        registerUser({
+          fullName: 'Duplicate User',
+          userId: 'aanya_clean',
+          email: 'dup@example.in',
+          cityId: 'jaipur',
+          cityName: 'Jaipur',
+          password: 'Swachh2026!',
+        }),
+      /already registered/i,
+    )
+
+    clearStoredSession()
+    assert.equal(getStoredSession(), null)
+
+    const loggedIn = await loginUser({ userId: 'aanya_clean', password: 'Swachh2026!' })
+    assert.equal(loggedIn.cityId, 'indore')
+
+    for (let i = 0; i < 4; i++) {
+      await assert.rejects(
+        () => loginUser({ userId: 'aanya_clean', password: 'WrongPassword1' }),
+        /Invalid User ID or password/i,
+      )
+    }
+
+    await assert.rejects(
+      () => loginUser({ userId: 'aanya_clean', password: 'WrongPassword1' }),
+      /locked for 30s/i,
+    )
+    assert.ok(getLockoutRemainingSeconds() > 0)
+
+    await assert.rejects(
+      () => loginUser({ userId: 'aanya_clean', password: 'Swachh2026!' }),
+      /Too many failed attempts/i,
+    )
+  } finally {
+    restore()
+  }
 })

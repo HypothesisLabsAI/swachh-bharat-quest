@@ -20,6 +20,7 @@ const customClipsCache = {
   challan: null,
   miss: null,
 }
+const modifiedSlots = new Set()
 const activeSlotSources = {
   victory: null,
   challan: null,
@@ -176,12 +177,16 @@ export async function initCustomSoundSlots() {
         const tx = db.transaction(AUDIO_STORE_NAME, 'readonly')
         const store = tx.objectStore(AUDIO_STORE_NAME)
         const req = store.getAll()
-        req.onsuccess = () => resolve(req.result || [])
+        let resultRows = []
+        req.onsuccess = () => {
+          resultRows = req.result || []
+        }
         req.onerror = () => reject(req.error)
+        tx.oncomplete = () => resolve(resultRows)
         tx.onabort = () => reject(tx.error || new Error('Audio read aborted'))
       })
       for (const row of rows) {
-        if (CUSTOM_SLOT_IDS.includes(row?.slotId) && row?.data) {
+        if (CUSTOM_SLOT_IDS.includes(row?.slotId) && row?.data && !modifiedSlots.has(row.slotId)) {
           customClipsCache[row.slotId] = {
             name: row.name || 'Custom Clip',
             rawData: row.data,
@@ -228,6 +233,10 @@ export async function saveCustomClip(slotId, file) {
     throw new Error('Please select a valid audio file (.mp3, .wav, .ogg, .m4a).')
   }
 
+  if (customClipLoadPromise) {
+    await customClipLoadPromise.catch(() => {})
+  }
+
   const ctx = getContext()
   if (!ctx) throw new Error('Web Audio API is unavailable in this browser.')
 
@@ -239,10 +248,13 @@ export async function saveCustomClip(slotId, file) {
     throw new Error('Could not decode this audio file. Try a standard MP3 or WAV clip.')
   }
 
-  const cleanName = String(file.name || 'custom-clip')
-    .replace(/[\u0000-\u001F\u007F]/g, '')
-    .trim()
-    .slice(0, 40)
+  const cleanName =
+    String(file.name || 'custom-clip')
+      .replace(/[\u0000-\u001F\u007F]/g, '')
+      .trim()
+      .slice(0, 40) || 'custom-clip'
+
+  modifiedSlots.add(slotId)
 
   let db = null
   try {
@@ -283,6 +295,10 @@ export async function saveCustomClip(slotId, file) {
 
 export async function removeCustomClip(slotId) {
   if (!CUSTOM_SLOT_IDS.includes(slotId)) return
+  if (customClipLoadPromise) {
+    await customClipLoadPromise.catch(() => {})
+  }
+  modifiedSlots.add(slotId)
   stopActiveSlotSource(slotId)
   customClipsCache[slotId] = null
   let db = null
@@ -332,7 +348,8 @@ function playCustomEntry(slotId, entry, ctx) {
     playDecodedBuffer(slotId, entry.buffer, ctx)
     return true
   }
-  if (entry.rawData && !entry.decoding) {
+  if (entry.decoding) return true
+  if (entry.rawData) {
     entry.decoding = true
     ctx
       .decodeAudioData(entry.rawData.slice(0))

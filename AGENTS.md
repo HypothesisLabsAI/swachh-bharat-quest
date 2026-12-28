@@ -26,7 +26,7 @@ Act as a patient, step-by-step coding mentor. The developer is a beginner buildi
 
 ## Current Status & Resume Point
 - **Last Updated:** 2026-12-28
-- **Active Branch:** `main` (Sprint 4 completed: modularized & GPU-instanced `Galli Race 3D` via `kaleshWorldBuilder.js` + cached shop-sign textures + `kaleshMinimap.js`, patched all Sprint 3 review dialog/audio/IDB/midnight/boss warnings, added zero-dep `node --test` suite in `tests/*.test.js` + `.github/workflows/ci.yml`, and synced docs).
+- **Active Branch:** `main` (Sprint 4 + 4.1 completed: modularized & GPU-instanced `Galli Race 3D` via `kaleshWorldBuilder.js` + cached shop-sign textures + `kaleshMinimap.js` + `InstancedMesh` GPU disposal, patched Sprint 3 & 4 review dialog/audio/IDB/midnight/boss warnings, added zero-dep `node --test` suite in `tests/*.test.js` + least-privilege `.github/workflows/ci.yml`, and synced docs).
 - **Git State:** Clean on `main` — `.env.local` strictly gitignored, zero API keys or private credentials in Git history.
 - **Live Cloud Infrastructure:**
   - **Firebase Spark Plan project:** `swachh-bharat-quest` (`asia-south1` Mumbai, Auth `Email/Password` + `Anonymous`, `swachh-web`, `swachh-bharat-quest.vercel.app` Authorized Domain, final tightened `firestore.rules` published with `0` errors).
