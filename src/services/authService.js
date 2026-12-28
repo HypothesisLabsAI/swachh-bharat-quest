@@ -534,12 +534,16 @@ export async function loginUser({ userId, password }) {
   })
 }
 
-export async function logoutUser() {
+export function clearStoredSession() {
   try {
     localStorage.removeItem(SESSION_KEY)
   } catch {
     // Ignore storage errors
   }
+}
+
+export async function logoutUser() {
+  clearStoredSession()
   if (isFirebaseConfigured && auth) {
     await signOut(auth).catch(() => {})
   }

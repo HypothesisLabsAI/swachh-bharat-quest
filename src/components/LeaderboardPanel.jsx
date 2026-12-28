@@ -49,6 +49,28 @@ function LeaderboardPanel({
   const isFirebase = mode === 'firebase'
   const isCloudMode = isFirebase || isFirebaseConfigured
 
+  const focusCityId = sessionUser?.cityId || selectedCityId
+  const focusIdx = rankedCities.findIndex((c) => c.id === focusCityId)
+  const combinedScore = (c) => (c?.cleanlinessScore || 0) * 10 + (c?.citizenPoints || 0)
+  let rivalryBanner = null
+  if (focusIdx > 0 && rankedCities[focusIdx - 1]) {
+    const focus = rankedCities[focusIdx]
+    const ahead = rankedCities[focusIdx - 1]
+    const gap = Math.max(1, combinedScore(ahead) - combinedScore(focus))
+    rivalryBanner = {
+      tone: 'chase',
+      text: `⚔️ City Rivalry: ${focus.name} (#${focusIdx + 1}) trails #${focusIdx} ${ahead.name} by ${gap} rank pts — ${gap <= 150 ? '1 win closes the gap!' : 'rally your city!'}`,
+    }
+  } else if (focusIdx === 0 && rankedCities[1]) {
+    const leader = rankedCities[0]
+    const runnerUp = rankedCities[1]
+    const lead = Math.max(0, combinedScore(leader) - combinedScore(runnerUp))
+    rivalryBanner = {
+      tone: 'lead',
+      text: `👑 Defending #1: ${leader.name} leads #2 ${runnerUp.name} by +${lead} rank pts — keep your streak alive!`,
+    }
+  }
+
   useEffect(() => {
     if (!confirmReset) return undefined
     const timer = setTimeout(() => setConfirmReset(false), 4000)
@@ -224,7 +246,18 @@ function LeaderboardPanel({
 
       {boardTab === 'cities' && (
         <>
-          <p className="mt-3 text-[11px] font-bold text-ink/60">
+          {rivalryBanner && (
+            <div
+              className={`mt-3 rounded-xl border-2 px-3.5 py-2 text-xs font-black ${
+                rivalryBanner.tone === 'lead'
+                  ? 'border-emerald-india bg-emerald-50 text-emerald-india'
+                  : 'border-saffron bg-amber-50 text-ink'
+              }`}
+            >
+              {rivalryBanner.text}
+            </div>
+          )}
+          <p className="mt-2.5 text-[11px] font-bold text-ink/60">
             Ranking formula: <span className="font-black text-ink/80">Combined Score = (Cleanliness% × 10) + Citizen Pts</span>. Click any city to inspect it.
           </p>
           {/* Mobile card list (zero horizontal clipping on 390px screens!) */}

@@ -20,11 +20,17 @@ import {
   MAX_CITY_LEVEL,
   addCityXp,
   applyZoneCleanup,
+  createEmptyDailyState,
   getCumulativeXpForLevel,
+  getDailyChecklistStatus,
   getLevelProgressFromXp,
+  loadDailyStreak,
+  recordDailyMissionProgress,
+  saveDailyStreak,
   spawnDirtHurdle,
 } from './engine/progressionEngine'
 import {
+  clearStoredSession,
   getStoredSession,
   isAuthTransitionInProgress,
   logoutUser,
@@ -54,6 +60,7 @@ import {
   subscribeToLeaderboard,
 } from './services/leaderboardService'
 import {
+  initCustomSoundSlots,
   isSoundEnabled,
   playClick,
   playDholCelebration,
@@ -64,10 +71,11 @@ import {
 import GameHudBar from './components/GameHudBar'
 import GameVfxOverlay from './components/GameVfxOverlay'
 import GameInstructions from './components/GameInstructions'
-import AuthModal from './components/AuthModal'
 import CityStatsPanel from './components/CityStatsPanel'
 import LeaderboardPanel from './components/LeaderboardPanel'
 
+const AuthModal = lazy(() => import('./components/AuthModal'))
+const SoundboardModal = lazy(() => import('./components/SoundboardModal'))
 const CityHub3D = lazy(() => import('./components/CityHub3D'))
 const SwachhKaleshGame = lazy(() => import('./components/SwachhKaleshGame'))
 const TrafficPatrolGame = lazy(() => import('./components/TrafficPatrolGame'))
@@ -78,13 +86,13 @@ const DilemmaCard = lazy(() => import('./components/DilemmaCard'))
 const IndiaMap = lazy(() => import('./components/IndiaMap'))
 
 const ARCADE_MODES = [
-  { id: 'hub', icon: '🏙️', label: 'Mera Shehar 3D' },
-  { id: 'kalesh', icon: '🏎️', label: 'Galli Race 3D' },
-  { id: 'traffic', icon: '🚦', label: 'Batti Tod Mat' },
-  { id: 'landmark', icon: '🩴', label: 'Chappal & Challan' },
-  { id: 'kachra', icon: '🚛', label: 'Gaadiwala Aaya!' },
-  { id: 'nala', icon: '🌊', label: 'Nala Safai Rush' },
-  { id: 'dilemma', icon: '🎤', label: 'Swachh Tamasha' },
+  { id: 'hub', icon: '🏙️', label: 'Mera Shehar 3D', zoneId: null },
+  { id: 'kalesh', icon: '🏎️', label: 'Galli Race 3D', zoneId: 'bazaar' },
+  { id: 'traffic', icon: '🚦', label: 'Batti Tod Mat', zoneId: 'traffic' },
+  { id: 'landmark', icon: '🩴', label: 'Chappal & Challan', zoneId: 'landmark' },
+  { id: 'kachra', icon: '🚛', label: 'Gaadiwala Aaya!', zoneId: 'colony' },
+  { id: 'nala', icon: '🌊', label: 'Nala Safai Rush', zoneId: 'nala' },
+  { id: 'dilemma', icon: '🎤', label: 'Swachh Tamasha', zoneId: 'ward' },
 ]
 
 const AUTO_HURDLE_INTERVAL_MS = 45000
@@ -145,6 +153,7 @@ function App() {
   const ownerScope = sessionUser?.uid || 'guest'
 
   const [showAuthModal, setShowAuthModal] = useState(false)
+  const [showSoundboard, setShowSoundboard] = useState(false)
   const [showInstructions, setShowInstructions] = useState(false)
 
   const [cityStates, setCityStates] = useState(() =>
@@ -159,6 +168,9 @@ function App() {
   const [soundEnabled, setSoundEnabled] = useState(() => isSoundEnabled())
   const [streak, setStreak] = useState(0)
   const [missionCounter, setMissionCounter] = useState(0)
+  const [dailyState, setDailyState] = useState(() => loadDailyStreak(initialScope))
+  const [dailyScope, setDailyScope] = useState(initialScope)
+  const [lastRoundInfo, setLastRoundInfo] = useState(null)
   const [isShaking, setIsShaking] = useState(false)
   const [popups, setPopups] = useState([])
   const [confettiBurstId, setConfettiBurstId] = useState(0)
@@ -241,12 +253,19 @@ function App() {
     const hydratedStates = hydrateCityStatesFromLeaderboard(scopedStates, boardEntries)
     setCityStates(hydratedStates)
     setStateScope(nextScope)
+    setDailyState(loadDailyStreak(nextScope))
+    setDailyScope(nextScope)
+    setLastRoundInfo(null)
 
     setLeaderboardEntries((prev) => ({
       ...buildDefaultLeaderboard(nextCustom),
       ...prev,
     }))
   }
+
+  useEffect(() => {
+    initCustomSoundSlots().catch(() => {})
+  }, [])
 
   // Subscribe to leaderboards ONCE on mount (avoids duplicate Firestore reads on login/logout).
   useEffect(() => {
@@ -305,14 +324,13 @@ function App() {
 
       if (fbUser.isAnonymous) {
         if (currentSession?.mode === 'firebase') {
-          savePendingEvents([], currentSession.uid)
-          setPendingEvents([])
+          clearStoredSession()
+          const guestQueue = loadPendingEvents('guest')
+          setPendingEvents(guestQueue)
           setPendingScope('guest')
           sessionUserRef.current = null
           setSessionUser(null)
           switchAccountScope(null, leaderboardEntriesRef.current)
-          await logoutUser()
-          if (!active) return
         }
         setPlayer({
           uid: fbUser.uid,
@@ -395,6 +413,11 @@ function App() {
     if (pendingScope !== ownerScope) return
     savePendingEvents(pendingEvents, pendingScope)
   }, [pendingEvents, pendingScope, ownerScope])
+
+  useEffect(() => {
+    if (dailyScope !== ownerScope) return
+    saveDailyStreak(dailyState, dailyScope)
+  }, [dailyState, dailyScope, ownerScope])
 
   useEffect(() => {
     return () => {
@@ -533,13 +556,15 @@ function App() {
     )
 
     if (clearedHurdle) {
-      setTimeout(() => {
+      const hurdlePopId = setTimeout(() => {
         spawnPopup(
           `🛡️ Hurdle Cleared! +75 Bounty XP & +100 Pts!`,
           'horn',
           '38%',
         )
+        popupTimersRef.current = popupTimersRef.current.filter((t) => t !== hurdlePopId)
       }, 320)
+      popupTimersRef.current.push(hurdlePopId)
     }
 
     if (xpResult.leveledUp) {
@@ -555,16 +580,26 @@ function App() {
     }
 
     if (hurdleSpawned) {
-      setTimeout(() => {
+      const spawnPopId = setTimeout(() => {
         spawnPopup(
           `${hurdleSpawned.icon} ${hurdleSpawned.title} (-${hurdleSpawned.dropAmount}%)`,
           'bad',
           '52%',
         )
+        popupTimersRef.current = popupTimersRef.current.filter((t) => t !== spawnPopId)
       }, 750)
+      popupTimersRef.current.push(spawnPopId)
     }
 
-    return { finalCity, bonusPoints: clearedHurdle ? 100 : 0 }
+    return {
+      finalCity,
+      bonusPoints: clearedHurdle ? 100 : 0,
+      totalEarnedXp,
+      nextStreak,
+      clearedHurdle: Boolean(clearedHurdle),
+      leveledUp: xpResult.leveledUp,
+      newLevel: xpResult.newLevel,
+    }
   }
 
   function handleAuthSuccess(session) {
@@ -604,9 +639,9 @@ function App() {
   }
 
   async function handleLogout() {
-    const prevScope = sessionUserRef.current?.uid || 'guest'
-    savePendingEvents([], prevScope)
-    setPendingEvents([])
+    // Preserve departing user's scoped queue on disk and restore guest queue cleanly!
+    const guestQueue = loadPendingEvents('guest')
+    setPendingEvents(guestQueue)
     setPendingScope('guest')
     sessionUserRef.current = null
     setSessionUser(null)
@@ -625,6 +660,7 @@ function App() {
       spawnPopup(`View-only! Switch to ${sessionUser.cityName} to play.`, 'bad', '28%')
       return
     }
+    setLastRoundInfo(null)
     setActiveGame(modeId)
   }
 
@@ -634,6 +670,7 @@ function App() {
       spawnPopup(`View-only! You represent ${sessionUser.cityName}.`, 'bad', '28%')
       return
     }
+    setLastRoundInfo(null)
     setActiveGame(zone.targetTab)
   }
 
@@ -655,13 +692,46 @@ function App() {
       playFail()
       triggerShake()
       setCityStates((prev) => ({ ...prev, [cityId]: updated }))
+      setLastRoundInfo({
+        gameId: activeGame,
+        xpEarned: 0,
+        streak: 0,
+        hurdleCleared: false,
+        leveledUp: false,
+        bonusXp: 0,
+      })
       spawnPopup('No score yet — try again! 0 XP', 'bad', '34%')
       return
     }
 
-    const { finalCity, bonusPoints } = applyProgression(updated, zoneId, xp, quipKind, isPerfect)
+    const prog = applyProgression(updated, zoneId, xp, quipKind, isPerfect)
+    let finalCity = prog.finalCity
+    const dailyRes = recordDailyMissionProgress(dailyState, {
+      missionType,
+      isPerfect,
+      clearedHurdle: prog.clearedHurdle,
+    })
+    setDailyState(dailyRes.state)
+
+    if (dailyRes.bonusXpAwarded > 0) {
+      const bonusXpRes = addCityXp(finalCity, dailyRes.bonusXpAwarded)
+      finalCity = bonusXpRes.city
+      triggerCelebration(
+        `🔥 DAILY CHECKLIST COMPLETE! (${dailyRes.state.streakDays}d Streak)`,
+        `+${dailyRes.bonusXpAwarded} Bonus XP for ${finalCity.name}!`,
+      )
+    }
+
     setCityStates((prev) => ({ ...prev, [cityId]: finalCity }))
-    queueMission(finalCity, missionType, points + bonusPoints)
+    setLastRoundInfo({
+      gameId: activeGame,
+      xpEarned: prog.totalEarnedXp + dailyRes.bonusXpAwarded,
+      streak: prog.nextStreak,
+      hurdleCleared: prog.clearedHurdle,
+      leveledUp: prog.leveledUp,
+      bonusXp: dailyRes.bonusXpAwarded,
+    })
+    queueMission(finalCity, missionType, points + prog.bonusPoints)
   }
 
   const handleKaleshComplete = (cityId, result) => {
@@ -877,7 +947,7 @@ function App() {
         .filter((ev) => {
           const pts = Number(ev?.points)
           const wrongCity = activeSession?.cityId && ev.cityId !== activeSession.cityId
-          return wrongCity || !Number.isFinite(pts) || pts <= 0
+          return wrongCity || !Number.isFinite(pts) || Math.round(pts) <= 0
         })
         .map((ev) => ev.id),
     )
@@ -950,28 +1020,49 @@ function App() {
     playClick()
     clearSavedCityStates(ownerScope)
     savePendingEvents([], ownerScope)
+    const emptyDaily = createEmptyDailyState()
+    saveDailyStreak(emptyDaily, ownerScope)
+    setDailyState(emptyDaily)
     const reset = resetLocalLeaderboard(allBaseCities)
     setLeaderboardEntries(reset.entries)
     setUserLeaderboard(reset.users)
     setCityStates(createInitialCityStates(allBaseCities, ownerScope))
     setStreak(0)
     setMissionCounter(0)
+    setLastRoundInfo(null)
     setPendingEvents([])
     setSyncMessage('Local City & User leaderboards reset.')
   }
+
+  const dailyChecklist = getDailyChecklistStatus(dailyState)
+  const activeHurdleZoneIds = new Set(
+    (selectedCity?.activeHurdles || []).map((h) => h.zoneId),
+  )
 
   return (
     <div className="min-h-screen bg-cream flex flex-col">
       <GameVfxOverlay popups={popups} confettiBurstId={confettiBurstId} banner={banner} />
 
       {showAuthModal && (
-        <AuthModal
-          cities={allBaseCities}
-          defaultCityId={selectedCity?.id}
-          pendingEvents={pendingEvents}
-          onClose={() => setShowAuthModal(false)}
-          onAuthSuccess={handleAuthSuccess}
-        />
+        <Suspense fallback={null}>
+          <AuthModal
+            cities={allBaseCities}
+            defaultCityId={selectedCity?.id}
+            pendingEvents={pendingEvents}
+            onClose={() => setShowAuthModal(false)}
+            onAuthSuccess={handleAuthSuccess}
+          />
+        </Suspense>
+      )}
+
+      {showSoundboard && (
+        <Suspense fallback={null}>
+          <SoundboardModal
+            soundEnabled={soundEnabled}
+            onToggleSound={handleToggleSound}
+            onClose={() => setShowSoundboard(false)}
+          />
+        </Suspense>
       )}
 
       <GameHudBar
@@ -980,6 +1071,10 @@ function App() {
         selectedCity={selectedCity}
         soundEnabled={soundEnabled}
         onToggleSound={handleToggleSound}
+        onOpenSoundboard={() => {
+          playClick()
+          setShowSoundboard(true)
+        }}
         sessionUser={sessionUser}
         onOpenAuth={() => setShowAuthModal(true)}
         onLogout={handleLogout}
@@ -994,36 +1089,59 @@ function App() {
         {selectedCity && (
           <section className={`overflow-hidden rounded-3xl border-[3px] border-ink bg-white shadow-[6px_6px_0_#1F2A24] ${isShaking ? 'sbq-shake' : ''}`}>
             <div className="flex items-center justify-between gap-2 border-b-[3px] border-ink bg-ink px-3 py-2">
-              <div
-                role="tablist"
-                aria-label="Arcade Game Modes"
-                className="flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5"
-              >
-                {ARCADE_MODES.map((mode) => {
-                  const isActive = activeGame === mode.id
-                  const isLocked = isVisitingOtherCity && mode.id !== 'hub'
-                  return (
-                    <button
-                      key={mode.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={isActive}
-                      aria-disabled={isLocked}
-                      onClick={() => handleSelectGameTab(mode.id)}
-                      className={`shrink-0 whitespace-nowrap rounded-xl border-2 px-2.5 py-1.5 text-[11px] font-black transition-all ${
-                        isLocked
-                          ? 'cursor-not-allowed border-white/10 bg-white/5 text-cream/40'
-                          : isActive
-                            ? 'cursor-pointer border-saffron bg-saffron text-ink shadow-[2px_2px_0_#fff]'
-                            : 'cursor-pointer border-white/15 bg-white/10 text-cream hover:bg-white/20'
-                      }`}
-                      title={isLocked ? `Switch to ${sessionUser.cityName} to play` : mode.label}
-                    >
-                      {isLocked ? '🔒 ' : `${mode.icon} `}
-                      {mode.label}
-                    </button>
-                  )
-                })}
+              <div className="relative flex min-w-0 flex-1 items-center">
+                <div
+                  role="tablist"
+                  aria-label="Arcade Game Modes"
+                  className="flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 pr-6"
+                >
+                  {ARCADE_MODES.map((mode) => {
+                    const isActive = activeGame === mode.id
+                    const isLocked = isVisitingOtherCity && mode.id !== 'hub'
+                    const hasHurdle = !isLocked && mode.zoneId && activeHurdleZoneIds.has(mode.zoneId)
+                    return (
+                      <button
+                        key={mode.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={isActive}
+                        aria-disabled={isLocked}
+                        onClick={() => handleSelectGameTab(mode.id)}
+                        className={`relative shrink-0 whitespace-nowrap rounded-xl border-2 px-2.5 py-1.5 text-[11px] font-black transition-all ${
+                          isLocked
+                            ? 'cursor-not-allowed border-white/10 bg-white/5 text-cream/40'
+                            : isActive
+                              ? 'cursor-pointer border-saffron bg-saffron text-ink shadow-[2px_2px_0_#fff]'
+                              : hasHurdle
+                                ? 'cursor-pointer border-red-400 bg-red-600/25 text-cream hover:bg-red-600/40'
+                                : 'cursor-pointer border-white/15 bg-white/10 text-cream hover:bg-white/20'
+                        }`}
+                        title={
+                          isLocked
+                            ? `Switch to ${sessionUser.cityName} to play`
+                            : hasHurdle
+                              ? `${mode.label} — Active Dirt Hurdle (+75 Bounty XP)!`
+                              : mode.label
+                        }
+                      >
+                        {isLocked ? '🔒 ' : `${mode.icon} `}
+                        {mode.label}
+                        {hasHurdle && (
+                          <span
+                            className="ml-1 inline-block h-2 w-2 rounded-full bg-red-400 animate-ping"
+                            aria-label="Active hurdle"
+                          />
+                        )}
+                      </button>
+                    )
+                  })}
+                </div>
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-0 top-0 bottom-0 flex w-7 items-center justify-end bg-gradient-to-l from-ink via-ink/85 to-transparent pr-1 text-xs font-black text-saffron md:hidden"
+                >
+                  ›
+                </span>
               </div>
 
               <button
@@ -1066,28 +1184,79 @@ function App() {
                   <CityHub3D city={selectedCity} onEnterZone={handleEnterZone} />
                 )}
                 {!isVisitingOtherCity && activeGame === 'kalesh' && (
-                  <SwachhKaleshGame city={selectedCity} onComplete={handleKaleshComplete} />
+                  <SwachhKaleshGame
+                    city={selectedCity}
+                    onComplete={handleKaleshComplete}
+                    onReturnHub={() => handleSelectGameTab('hub')}
+                    lastRoundInfo={lastRoundInfo}
+                  />
                 )}
                 {!isVisitingOtherCity && activeGame === 'traffic' && (
-                  <TrafficPatrolGame city={selectedCity} onComplete={handleTrafficComplete} />
+                  <TrafficPatrolGame
+                    city={selectedCity}
+                    onComplete={handleTrafficComplete}
+                    onReturnHub={() => handleSelectGameTab('hub')}
+                    lastRoundInfo={lastRoundInfo}
+                  />
                 )}
                 {!isVisitingOtherCity && activeGame === 'landmark' && (
-                  <LandmarkDefenseGame city={selectedCity} onComplete={handleDefenseComplete} />
+                  <LandmarkDefenseGame
+                    city={selectedCity}
+                    onComplete={handleDefenseComplete}
+                    onReturnHub={() => handleSelectGameTab('hub')}
+                    lastRoundInfo={lastRoundInfo}
+                  />
                 )}
                 {!isVisitingOtherCity && activeGame === 'kachra' && (
                   <KachraGaadiQuest
                     city={selectedCity}
                     onComplete={handleKachraComplete}
                     onMiss={handleQuestMiss}
+                    onReturnHub={() => handleSelectGameTab('hub')}
+                    lastRoundInfo={lastRoundInfo}
                   />
                 )}
                 {!isVisitingOtherCity && activeGame === 'nala' && (
-                  <NalaBlitzQuest city={selectedCity} onComplete={handleNalaComplete} />
+                  <NalaBlitzQuest
+                    city={selectedCity}
+                    onComplete={handleNalaComplete}
+                    onReturnHub={() => handleSelectGameTab('hub')}
+                    lastRoundInfo={lastRoundInfo}
+                  />
                 )}
                 {!isVisitingOtherCity && activeGame === 'dilemma' && (
-                  <DilemmaCard city={selectedCity} onChoose={handleCivicComplete} />
+                  <DilemmaCard
+                    city={selectedCity}
+                    onChoose={handleCivicComplete}
+                    onReturnHub={() => handleSelectGameTab('hub')}
+                    lastRoundInfo={lastRoundInfo}
+                  />
                 )}
               </Suspense>
+            </div>
+
+            {/* Daily Swachh Streak & 3-Goal Checklist Strip */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t-2 border-ink/15 bg-amber-50/90 px-4 py-1.5 text-[11px] font-bold text-ink">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="rounded-md border border-ink/25 bg-saffron/30 px-2 py-0.5 font-black text-ink">
+                  🔥 {dailyState.streakDays || 0}d Streak
+                </span>
+                {dailyChecklist.goals.map((g) => (
+                  <span
+                    key={g.id}
+                    className={`rounded-md border px-2 py-0.5 text-[10px] font-black ${
+                      g.done
+                        ? 'border-emerald-india bg-emerald-100 text-emerald-india'
+                        : 'border-ink/20 bg-white text-ink/75'
+                    }`}
+                  >
+                    {g.done ? '✓' : '○'} {g.label} ({g.progress})
+                  </span>
+                ))}
+              </div>
+              <span className="text-[10px] font-black text-emerald-india">
+                {dailyState.bonusClaimedToday ? '🎁 +150 Daily Bonus Claimed!' : '🎁 Complete all 3 for +150 XP!'}
+              </span>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t-[3px] border-ink bg-cream px-4 py-2">

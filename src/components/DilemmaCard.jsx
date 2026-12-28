@@ -203,7 +203,7 @@ function buildShuffledDeck() {
 }
 
 // Hinglish Nukkad Natak Rapid-Fire Civic Show inside the Municipal & School Hub!
-function DilemmaCard({ city, onChoose }) {
+function DilemmaCard({ city, onChoose, onReturnHub, lastRoundInfo }) {
   const [phase, setPhase] = useState('intro')
   const [deck, setDeck] = useState(() => buildShuffledDeck())
   const [index, setIndex] = useState(0)
@@ -212,26 +212,30 @@ function DilemmaCard({ city, onChoose }) {
   const [timeLeft, setTimeLeft] = useState(30)
   const [quip, setQuip] = useState(null)
   const [isAdvancing, setIsAdvancing] = useState(false)
+  const isAdvancingRef = useRef(false)
   const advanceTimerRef = useRef(null)
+  const cbRef = useRef(onChoose)
+  cbRef.current = onChoose
 
   useEffect(() => {
     return () => clearTimeout(advanceTimerRef.current)
   }, [])
 
   useEffect(() => {
-    if (phase !== 'playing' || isAdvancing) return undefined
+    if (phase !== 'playing') return undefined
     const id = setInterval(() => {
+      if (isAdvancingRef.current) return
       setTimeLeft((t) => (t <= 1 ? 0 : t - 1))
     }, 1000)
     return () => clearInterval(id)
-  }, [phase, isAdvancing])
+  }, [phase])
 
   useEffect(() => {
-    if (phase === 'playing' && timeLeft === 0 && !isAdvancing) {
+    if (phase === 'playing' && timeLeft === 0 && !isAdvancingRef.current) {
       finish(correct, score)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [timeLeft, phase, isAdvancing])
+  }, [timeLeft, phase])
 
   function start() {
     clearTimeout(advanceTimerRef.current)
@@ -242,15 +246,17 @@ function DilemmaCard({ city, onChoose }) {
     setCorrect(0)
     setTimeLeft(30)
     setQuip(null)
+    isAdvancingRef.current = false
     setIsAdvancing(false)
     setPhase('playing')
   }
 
   function finish(finalCorrect, finalScore) {
     clearTimeout(advanceTimerRef.current)
+    isAdvancingRef.current = false
     setIsAdvancing(false)
     setPhase('done')
-    onChoose(city.id, {
+    cbRef.current?.(city.id, {
       correctCount: finalCorrect,
       total: deck.length,
       score: finalScore,
@@ -258,7 +264,7 @@ function DilemmaCard({ city, onChoose }) {
   }
 
   function answer(isOk, scenario) {
-    if (isAdvancing) return
+    if (isAdvancingRef.current) return
     const nextCorrect = isOk ? correct + 1 : correct
     const nextScore = isOk ? score + 100 : score
     if (isOk) {
@@ -271,10 +277,12 @@ function DilemmaCard({ city, onChoose }) {
 
     setCorrect(nextCorrect)
     setScore(nextScore)
+    isAdvancingRef.current = true
     setIsAdvancing(true)
 
     clearTimeout(advanceTimerRef.current)
     advanceTimerRef.current = setTimeout(() => {
+      isAdvancingRef.current = false
       setIsAdvancing(false)
       if (index + 1 >= deck.length) {
         finish(nextCorrect, nextScore)
@@ -370,14 +378,28 @@ function DilemmaCard({ city, onChoose }) {
             {correct === 0
               ? 'Score at least 1 right answer to earn Civic Sense & XP!'
               : 'Civic Sense, Cleanliness & 50-Level XP updated live!'}
+            {lastRoundInfo?.gameId === 'dilemma' && lastRoundInfo.xpEarned > 0
+              ? ` (+${lastRoundInfo.xpEarned} XP${lastRoundInfo.streak >= 2 ? ` · 🔥x${lastRoundInfo.streak}` : ''})`
+              : ''}
           </p>
-          <button
-            type="button"
-            onClick={start}
-            className="mt-5 -skew-x-6 cursor-pointer rounded-xl border-[3px] border-ink bg-emerald-500 px-7 py-2.5 text-sm font-black uppercase text-white shadow-[4px_4px_0_#111]"
-          >
-            Play Again ↻
-          </button>
+          <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={start}
+              className="-skew-x-6 cursor-pointer rounded-xl border-[3px] border-ink bg-emerald-500 px-7 py-2.5 text-sm font-black uppercase text-white shadow-[4px_4px_0_#111]"
+            >
+              Play Again ↻
+            </button>
+            {onReturnHub && (
+              <button
+                type="button"
+                onClick={onReturnHub}
+                className="-skew-x-6 cursor-pointer rounded-xl border-[3px] border-ink bg-white px-6 py-2.5 text-sm font-black uppercase text-ink shadow-[4px_4px_0_#111]"
+              >
+                Mera Shehar 3D 🏙️
+              </button>
+            )}
+          </div>
         </div>
       )}
     </div>

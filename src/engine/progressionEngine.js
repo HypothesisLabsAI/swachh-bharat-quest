@@ -267,3 +267,142 @@ export function spawnDirtHurdle(city) {
     hurdle,
   }
 }
+
+// --- Daily Swachh Streak & 3-Goal Checklist (pure JS, localStorage-persisted per account) ---
+const DAILY_STREAK_KEY = 'swachh-bharat-quest-daily-v1'
+export const DAILY_BONUS_XP = 150
+
+export function getLocalDateKey(now = new Date()) {
+  const y = now.getFullYear()
+  const m = String(now.getMonth() + 1).padStart(2, '0')
+  const d = String(now.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+function getYesterdayKey(now = new Date()) {
+  const prev = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
+  return getLocalDateKey(prev)
+}
+
+function getScopedDailyKey(scope = 'guest') {
+  return scope && scope !== 'guest' ? `${DAILY_STREAK_KEY}:${scope}` : DAILY_STREAK_KEY
+}
+
+export function createEmptyDailyState(todayKey = getLocalDateKey()) {
+  return {
+    dateKey: todayKey,
+    lastCompletedDate: '',
+    streakDays: 0,
+    gamesToday: 0,
+    distinctModes: [],
+    perfectOrHurdle: false,
+    bonusClaimedToday: false,
+  }
+}
+
+export function loadDailyStreak(scope = 'guest', now = new Date()) {
+  const today = getLocalDateKey(now)
+  const yesterday = getYesterdayKey(now)
+  if (typeof localStorage === 'undefined') return createEmptyDailyState(today)
+  try {
+    const raw = localStorage.getItem(getScopedDailyKey(scope))
+    const parsed = raw ? JSON.parse(raw) : null
+    if (!parsed || typeof parsed !== 'object') return createEmptyDailyState(today)
+
+    const streakAlive =
+      parsed.lastCompletedDate === today || parsed.lastCompletedDate === yesterday
+    const baseStreak = streakAlive ? Math.max(0, Number(parsed.streakDays) || 0) : 0
+
+    if (parsed.dateKey === today) {
+      return {
+        dateKey: today,
+        lastCompletedDate: parsed.lastCompletedDate || '',
+        streakDays: baseStreak,
+        gamesToday: Math.max(0, Number(parsed.gamesToday) || 0),
+        distinctModes: Array.isArray(parsed.distinctModes) ? parsed.distinctModes : [],
+        perfectOrHurdle: Boolean(parsed.perfectOrHurdle),
+        bonusClaimedToday: Boolean(parsed.bonusClaimedToday),
+      }
+    }
+
+    return {
+      dateKey: today,
+      lastCompletedDate: parsed.lastCompletedDate || '',
+      streakDays: baseStreak,
+      gamesToday: 0,
+      distinctModes: [],
+      perfectOrHurdle: false,
+      bonusClaimedToday: false,
+    }
+  } catch {
+    return createEmptyDailyState(today)
+  }
+}
+
+export function saveDailyStreak(state, scope = 'guest') {
+  if (typeof localStorage === 'undefined' || !state) return
+  try {
+    localStorage.setItem(getScopedDailyKey(scope), JSON.stringify(state))
+  } catch {
+    // Ignore storage limits.
+  }
+}
+
+export function getDailyChecklistStatus(state) {
+  const s = state || createEmptyDailyState()
+  const goals = [
+    { id: 'play-3', label: '3 Cleanups', done: s.gamesToday >= 3, progress: `${Math.min(3, s.gamesToday)}/3` },
+    { id: 'variety-2', label: '2 Zones', done: (s.distinctModes?.length || 0) >= 2, progress: `${Math.min(2, s.distinctModes?.length || 0)}/2` },
+    { id: 'skill', label: 'Win / Hurdle', done: Boolean(s.perfectOrHurdle), progress: s.perfectOrHurdle ? '1/1' : '0/1' },
+  ]
+  const completedCount = goals.filter((g) => g.done).length
+  return { goals, completedCount, allDone: completedCount === 3 }
+}
+
+export function recordDailyMissionProgress(currentState, { missionType, isPerfect = false, clearedHurdle = false }, now = new Date()) {
+  const today = getLocalDateKey(now)
+  const yesterday = getYesterdayKey(now)
+  const prev = currentState?.dateKey === today
+    ? currentState
+    : {
+        ...createEmptyDailyState(today),
+        lastCompletedDate: currentState?.lastCompletedDate || '',
+        streakDays:
+          currentState?.lastCompletedDate === today || currentState?.lastCompletedDate === yesterday
+            ? currentState?.streakDays || 0
+            : 0,
+      }
+
+  const nextModes = missionType && !prev.distinctModes.includes(missionType)
+    ? [...prev.distinctModes, missionType]
+    : prev.distinctModes
+
+  const nextGames = prev.gamesToday + 1
+  const nextSkill = prev.perfectOrHurdle || Boolean(isPerfect) || Boolean(clearedHurdle)
+  const wasActiveToday = prev.lastCompletedDate === today
+
+  const nextStreak = wasActiveToday
+    ? Math.max(1, prev.streakDays)
+    : prev.lastCompletedDate === yesterday
+      ? prev.streakDays + 1
+      : 1
+
+  const nextState = {
+    dateKey: today,
+    lastCompletedDate: today,
+    streakDays: nextStreak,
+    gamesToday: nextGames,
+    distinctModes: nextModes,
+    perfectOrHurdle: nextSkill,
+    bonusClaimedToday: prev.bonusClaimedToday,
+  }
+
+  const checklist = getDailyChecklistStatus(nextState)
+  let bonusXpAwarded = 0
+  if (checklist.allDone && !nextState.bonusClaimedToday) {
+    nextState.bonusClaimedToday = true
+    bonusXpAwarded = DAILY_BONUS_XP
+  }
+
+  return { state: nextState, bonusXpAwarded, checklist }
+}

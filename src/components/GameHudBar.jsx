@@ -8,6 +8,7 @@ function GameHudBar({
   selectedCity,
   soundEnabled,
   onToggleSound,
+  onOpenSoundboard,
   sessionUser,
   onOpenAuth,
   onLogout,
@@ -23,6 +24,7 @@ function GameHudBar({
     cityStars: selectedStars,
     totalStars,
   })
+  const showSingleCityStars = Boolean(sessionUser)
 
   return (
     <header className="sticky top-0 z-[500] border-b-[3px] border-ink bg-emerald-india text-white shadow-md">
@@ -44,8 +46,15 @@ function GameHudBar({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs font-black">
-          <div className="rounded-full border-2 border-ink/30 bg-white/15 px-3 py-1">
-            ⭐ {totalStars}/{maxStars}
+          <div
+            className="rounded-full border-2 border-ink/30 bg-white/15 px-3 py-1"
+            title={
+              showSingleCityStars
+                ? `${selectedCity?.name || 'Home City'} Stars (${selectedStars}/3) · National Total ${totalStars}/${maxStars}`
+                : `Total Stars across all cities (${totalStars}/${maxStars})`
+            }
+          >
+            ⭐ {showSingleCityStars ? `${selectedStars}/3` : `${totalStars}/${maxStars}`}
           </div>
           {selectedCity && (
             <div className="flex items-center gap-1.5 rounded-full border-2 border-ink/30 bg-white/15 px-2.5 py-1">
@@ -107,14 +116,28 @@ function GameHudBar({
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={onToggleSound}
-            className="cursor-pointer rounded-full border-2 border-white/35 bg-white/15 px-3 py-1 text-xs font-bold text-white hover:bg-white/25"
-            aria-label={soundEnabled ? 'Mute sound effects' : 'Enable sound effects'}
-          >
-            {soundEnabled ? '🔊 Sound' : '🔇 Muted'}
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={onToggleSound}
+              className="cursor-pointer rounded-full border-2 border-white/35 bg-white/15 px-2.5 py-1 text-xs font-bold text-white hover:bg-white/25 sm:px-3"
+              aria-label={soundEnabled ? 'Mute sound effects' : 'Enable sound effects'}
+            >
+              {soundEnabled ? '🔊' : '🔇'}
+              <span className="ml-1 hidden sm:inline">{soundEnabled ? 'Sound' : 'Muted'}</span>
+            </button>
+            {onOpenSoundboard && (
+              <button
+                type="button"
+                onClick={onOpenSoundboard}
+                className="cursor-pointer rounded-full border-2 border-white/35 bg-white/15 px-2.5 py-1 text-xs font-bold text-white hover:bg-white/25"
+                aria-label="Open Desi Soundboard Mixer"
+                title="Desi Soundboard & Custom Audio Mixer"
+              >
+                🎛️
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </header>

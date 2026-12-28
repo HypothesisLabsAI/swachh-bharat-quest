@@ -303,10 +303,10 @@ function CityHub3D({ city, onEnterZone }) {
 
     function handlePointerMove(e) {
       const zoneId = raycastZoneAtPointer(e)
-      renderer.domElement.style.cursor = zoneId ? 'pointer' : 'grab'
+      renderer.domElement.style.cursor = zoneId ? 'pointer' : 'default'
     }
 
-    renderer.domElement.style.cursor = 'grab'
+    renderer.domElement.style.cursor = 'default'
     renderer.domElement.addEventListener('click', handleClick)
     renderer.domElement.addEventListener('pointermove', handlePointerMove)
 

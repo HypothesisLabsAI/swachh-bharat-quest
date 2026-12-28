@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { NALA_BLITZ_DRAINS, NALA_CLEAR_THRESHOLD } from '../engine/cleanlinessEngine'
-import { playFail, playSplash } from '../services/soundEngine'
+import { playClick, playFail, playSplash, playUrgentTick } from '../services/soundEngine'
 
 const ROUND_SECONDS = 20
 
 // Fast real-time Monsoon Surge Arcade Game with animated rain, street flood meter & 40% clear markers!
-function NalaBlitzQuest({ city, onComplete }) {
+function NalaBlitzQuest({ city, onComplete, onReturnHub, lastRoundInfo }) {
   const [phase, setPhase] = useState('intro')
   const [drains, setDrains] = useState(() => NALA_BLITZ_DRAINS.map((d) => ({ ...d })))
   const [timeLeft, setTimeLeft] = useState(ROUND_SECONDS)
@@ -80,8 +80,37 @@ function NalaBlitzQuest({ city, onComplete }) {
     })
   }
 
+  function togglePause() {
+    const s = stateRef.current
+    if (s.phase === 'playing') {
+      playClick()
+      s.phase = 'paused'
+      setPhase('paused')
+    } else if (s.phase === 'paused') {
+      playClick()
+      s.phase = 'playing'
+      setPhase('playing')
+    }
+  }
+
   useEffect(() => {
-    if (phase !== 'playing') return undefined
+    if (phase !== 'playing' && phase !== 'paused') return undefined
+    function onKeyDown(e) {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return
+      if (e.target?.closest?.('input, textarea, select, [contenteditable="true"], [role="dialog"]')) {
+        return
+      }
+      const k = e.key.toLowerCase()
+      if (k === 'p' || e.key === 'Escape') {
+        e.preventDefault()
+        togglePause()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    if (phase !== 'playing') {
+      return () => window.removeEventListener('keydown', onKeyDown)
+    }
+
     const tick = setInterval(() => {
       const s = stateRef.current
       if (s.phase !== 'playing') return
@@ -89,6 +118,9 @@ function NalaBlitzQuest({ city, onComplete }) {
       s.timeLeft = s.timeLeft <= 0.5 ? 0 : Number((s.timeLeft - 0.5).toFixed(1))
 
       if (s.timeLeft > 0) {
+        if (s.timeLeft <= 5 && Number.isInteger(s.timeLeft)) {
+          playUrgentTick()
+        }
         const overflowCount = s.drains.filter((d) => d.blockage >= 95).length
         const spillPenalty = overflowCount > 0 ? overflowCount * 2 : 0
         s.drains = s.drains.map((d) => ({
@@ -115,7 +147,10 @@ function NalaBlitzQuest({ city, onComplete }) {
       }
     }, 500)
 
-    return () => clearInterval(tick)
+    return () => {
+      clearInterval(tick)
+      window.removeEventListener('keydown', onKeyDown)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase])
 
@@ -199,13 +234,23 @@ function NalaBlitzQuest({ city, onComplete }) {
             >
               🌊 Street Flood: {floodDamage}%
             </span>
-            <span
-              className={`rounded-lg border-2 border-ink px-3 py-1 ${
-                timeLeft <= 5 ? 'bg-red-600 text-white animate-pulse' : 'bg-saffron text-ink'
-              }`}
-            >
-              ⏱ {Math.ceil(timeLeft)}s left
-            </span>
+            <div className="flex items-center gap-1.5">
+              <span
+                className={`rounded-lg border-2 border-ink px-3 py-1 ${
+                  timeLeft <= 5 ? 'bg-red-600 text-white animate-pulse' : 'bg-saffron text-ink'
+                }`}
+              >
+                ⏱ {Math.ceil(timeLeft)}s left
+              </span>
+              <button
+                type="button"
+                onClick={togglePause}
+                className="cursor-pointer rounded-lg border-2 border-ink bg-white px-2.5 py-1 text-ink hover:bg-cream"
+                aria-label="Pause drain blitz"
+              >
+                ⏸
+              </button>
+            </div>
           </div>
 
           <div className="mb-3 h-2 w-full overflow-hidden rounded-full border-2 border-ink bg-slate-950/60">
@@ -272,6 +317,40 @@ function NalaBlitzQuest({ city, onComplete }) {
         </div>
       )}
 
+      {phase === 'paused' && (
+        <div className="relative z-10 mx-auto max-w-md text-center">
+          <span className="inline-block -skew-x-6 rounded-lg border-2 border-ink bg-amber-300 px-4 py-1 text-xs font-black uppercase text-ink">
+            Blitz Paused
+          </span>
+          <h3 className="mt-3 text-3xl font-black text-white">Nala Safai Rush ⏸</h3>
+          <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={togglePause}
+              className="cursor-pointer rounded-xl border-[3px] border-ink bg-emerald-500 px-6 py-2 text-sm font-black uppercase text-white shadow-[4px_4px_0_#111]"
+            >
+              Resume (P) ▶
+            </button>
+            <button
+              type="button"
+              onClick={startBlitz}
+              className="cursor-pointer rounded-xl border-[3px] border-ink bg-sky-400 px-5 py-2 text-sm font-black uppercase text-ink shadow-[4px_4px_0_#111]"
+            >
+              Restart ↻
+            </button>
+            {onReturnHub && (
+              <button
+                type="button"
+                onClick={onReturnHub}
+                className="cursor-pointer rounded-xl border-[3px] border-ink bg-white px-5 py-2 text-sm font-black uppercase text-ink shadow-[4px_4px_0_#111]"
+              >
+                Mera Shehar 3D 🏙️
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {phase === 'done' && (
         <div className="relative z-10 mx-auto max-w-md text-center">
           <span className="inline-block -skew-x-6 rounded-lg border-2 border-ink bg-saffron px-4 py-1 text-xs font-black uppercase text-ink">
@@ -290,14 +369,28 @@ function NalaBlitzQuest({ city, onComplete }) {
               : clearedCount === 0
                 ? `Total suction blasts: ${blasts} — tap below 40% at the whistle to earn XP!`
                 : `Total suction blasts: ${blasts} — Drains zone & city XP updated live!`}
+            {lastRoundInfo?.gameId === 'nala' && lastRoundInfo.xpEarned > 0
+              ? ` (+${lastRoundInfo.xpEarned} XP${lastRoundInfo.streak >= 2 ? ` · 🔥x${lastRoundInfo.streak}` : ''})`
+              : ''}
           </p>
-          <button
-            type="button"
-            onClick={startBlitz}
-            className="mt-5 -skew-x-6 cursor-pointer rounded-xl border-[3px] border-ink bg-sky-400 px-7 py-2.5 text-sm font-black uppercase text-ink shadow-[4px_4px_0_#111] hover:scale-105"
-          >
-            Blitz Again ↻
-          </button>
+          <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={startBlitz}
+              className="-skew-x-6 cursor-pointer rounded-xl border-[3px] border-ink bg-sky-400 px-7 py-2.5 text-sm font-black uppercase text-ink shadow-[4px_4px_0_#111] hover:scale-105"
+            >
+              Blitz Again ↻
+            </button>
+            {onReturnHub && (
+              <button
+                type="button"
+                onClick={onReturnHub}
+                className="-skew-x-6 cursor-pointer rounded-xl border-[3px] border-ink bg-white px-6 py-2.5 text-sm font-black uppercase text-ink shadow-[4px_4px_0_#111] hover:scale-105"
+              >
+                Mera Shehar 3D 🏙️
+              </button>
+            )}
+          </div>
         </div>
       )}
     </div>

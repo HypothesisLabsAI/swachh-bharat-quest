@@ -13,7 +13,9 @@ import {
 import {
   playChallanStamp,
   playClick,
+  playCountdownTick,
   playCowMoo,
+  playDriftWhoosh,
   playFail,
   playGaadiChime,
   playHorn,
@@ -288,7 +290,7 @@ function buildPickupMesh(type) {
   return { group: g, body: bodyMesh }
 }
 
-function SwachhKaleshGame({ city, onComplete }) {
+function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
   const containerRef = useRef(null)
   const mountRef = useRef(null)
   const minimapRef = useRef(null)
@@ -360,12 +362,43 @@ function SwachhKaleshGame({ city, onComplete }) {
     setResult(null)
     setEventToast(null)
     setCountdownText('3')
+    setHud({
+      distanceLeft: RACE_LENGTH_METERS,
+      speedKmh: 0,
+      score: 0,
+      combo: 1,
+      bags: 0,
+      ammo: 3,
+      challans: 0,
+      rivalGap: 22,
+      chaiTime: 0,
+      invertTime: 0,
+      splatTime: 0,
+      elapsed: 0,
+    })
     controlRef.current.phase = 'countdown'
     controlRef.current.restartRequested = true
     setPhase('countdown')
   }
 
+  function togglePause() {
+    const cur = controlRef.current.phase
+    if (cur === 'racing') {
+      playClick()
+      clearInputs()
+      controlRef.current.phase = 'paused'
+      setPhase('paused')
+    } else if (cur === 'paused') {
+      playClick()
+      controlRef.current.phase = 'racing'
+      setPhase('racing')
+    }
+  }
+
   function triggerTouch(key, active) {
+    if (key === 'drift' && active && !inputRef.current.drift) {
+      playDriftWhoosh()
+    }
     inputRef.current[key] = active
   }
 
@@ -723,10 +756,20 @@ function SwachhKaleshGame({ city, onComplete }) {
 
     resetSimulation()
 
-    // Keyboard controls (ignore events while typing in forms/modals!)
+    // Keyboard controls (ignore events while typing in forms/dialogs or holding modifier keys!)
     function onKeyDown(e) {
-      if (e.target?.closest?.('input, textarea, select, [contenteditable="true"]')) return
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.target?.closest?.('input, textarea, select, [contenteditable="true"], [role="dialog"]')) {
+        return
+      }
       const k = e.key.toLowerCase()
+      if ((k === 'p' || e.key === 'Escape') && !e.repeat) {
+        if (controlRef.current.phase === 'racing' || controlRef.current.phase === 'paused') {
+          e.preventDefault()
+          togglePause()
+          return
+        }
+      }
       if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) {
         if (controlRef.current.phase === 'racing' || controlRef.current.phase === 'countdown') {
           e.preventDefault()
@@ -736,11 +779,16 @@ function SwachhKaleshGame({ city, onComplete }) {
       if (k === 'd' || k === 'arrowright') inputRef.current.right = true
       if (k === 'w' || k === 'arrowup') inputRef.current.up = true
       if (k === 's' || k === 'arrowdown') inputRef.current.down = true
-      if (k === 'shift') inputRef.current.drift = true
+      if (k === 'shift') {
+        if (!e.repeat && !inputRef.current.drift && controlRef.current.phase === 'racing') {
+          playDriftWhoosh()
+        }
+        inputRef.current.drift = true
+      }
       if (e.repeat) return
       if (k === ' ') inputRef.current.fireQueued = true
       if (k === 'h') inputRef.current.hornQueued = true
-      if (k === 'r' && (controlRef.current.phase === 'racing' || controlRef.current.phase === 'finished')) {
+      if (k === 'r' && (controlRef.current.phase === 'racing' || controlRef.current.phase === 'paused' || controlRef.current.phase === 'finished')) {
         startRace()
       }
     }
@@ -935,10 +983,11 @@ function SwachhKaleshGame({ city, onComplete }) {
         if (beat !== sim.lastBeat && beat >= 1) {
           sim.lastBeat = beat
           setCountdownText(String(beat))
-          playClick()
+          playCountdownTick(beat)
         }
         if (sim.countdown <= 0) {
           setCountdownText('GO!')
+          playCountdownTick(0)
           playHorn()
           controlRef.current.phase = 'racing'
           setPhase('racing')
@@ -1135,7 +1184,7 @@ function SwachhKaleshGame({ city, onComplete }) {
             obs.mesh.position.x = obs.x
           }
 
-          if (!obs.hit && Math.abs(sim.px - obs.x) < 2.25 && Math.abs(sim.pz - obs.z) < 3.4) {
+          if (!obs.hit && !obs.clearedByHorn && Math.abs(sim.px - obs.x) < 2.25 && Math.abs(sim.pz - obs.z) < 3.4) {
             obs.hit = true
             sim.speed = Math.max(10, sim.speed * 0.45)
             sim.combo = 1
@@ -1282,6 +1331,16 @@ function SwachhKaleshGame({ city, onComplete }) {
           >
             ⛶ Full
           </button>
+          {(phase === 'racing' || phase === 'paused') && (
+            <button
+              type="button"
+              onClick={togglePause}
+              className="cursor-pointer rounded-lg border-2 border-ink bg-amber-300 px-2 py-1 text-[10px] font-black text-ink shadow-[2px_2px_0_#111] hover:bg-amber-200 sm:px-2.5 sm:text-[11px]"
+              aria-label={phase === 'paused' ? 'Resume race' : 'Pause race'}
+            >
+              {phase === 'paused' ? '▶' : '⏸'}
+            </button>
+          )}
         </div>
 
         {(phase === 'racing' || phase === 'countdown') && (
@@ -1380,6 +1439,41 @@ function SwachhKaleshGame({ city, onComplete }) {
         </div>
       )}
 
+      {/* Pause Overlay */}
+      {phase === 'paused' && (
+        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-slate-950/75 px-4 text-center backdrop-blur-xs">
+          <span className="-skew-x-6 rounded-lg border-2 border-ink bg-amber-300 px-4 py-1 text-xs font-black uppercase text-ink">
+            Race Paused
+          </span>
+          <h3 className="mt-2 text-3xl font-black text-white">Galli Race 3D ⏸</h3>
+          <div className="mt-4 flex flex-wrap justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={togglePause}
+              className="cursor-pointer rounded-xl border-[3px] border-ink bg-emerald-500 px-6 py-2 text-sm font-black uppercase text-white shadow-[4px_4px_0_#111]"
+            >
+              Resume (P) ▶
+            </button>
+            <button
+              type="button"
+              onClick={startRace}
+              className="cursor-pointer rounded-xl border-[3px] border-ink bg-saffron px-5 py-2 text-sm font-black uppercase text-ink shadow-[4px_4px_0_#111]"
+            >
+              Restart (R) ↻
+            </button>
+            {onReturnHub && (
+              <button
+                type="button"
+                onClick={onReturnHub}
+                className="cursor-pointer rounded-xl border-[3px] border-ink bg-white px-5 py-2 text-sm font-black uppercase text-ink shadow-[4px_4px_0_#111]"
+              >
+                Mera Shehar 3D 🏙️
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Finish Overlay */}
       {phase === 'finished' && result && (
         <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-slate-950/70 px-4 text-center backdrop-blur-sm">
@@ -1399,19 +1493,35 @@ function SwachhKaleshGame({ city, onComplete }) {
             <span className="rounded-lg border-2 border-ink bg-sky-300 px-3 py-1 text-ink">
               🩴 {result.challansLanded} Challans
             </span>
+            {lastRoundInfo?.gameId === 'kalesh' && lastRoundInfo.xpEarned > 0 && (
+              <span className="rounded-lg border-2 border-ink bg-saffron px-3 py-1 text-ink">
+                +{lastRoundInfo.xpEarned} XP{lastRoundInfo.streak >= 2 ? ` · 🔥x${lastRoundInfo.streak}` : ''}
+              </span>
+            )}
           </div>
           <p className="mt-2 max-w-md text-xs font-bold text-cream/90">
             {result.score <= 0 && !result.wonRace && result.bagsCollected === 0 && result.challansLanded === 0
               ? 'Hold W / ↑ to accelerate, grab bags & fire E-Challans next run to earn XP!'
               : `XP & Cleanliness added to ${city.name}! Check the map & leaderboard below.`}
           </p>
-          <button
-            type="button"
-            onClick={startRace}
-            className="mt-5 -skew-x-6 cursor-pointer rounded-xl border-[3px] border-ink bg-emerald-500 px-7 py-2.5 text-base font-black uppercase text-white shadow-[5px_5px_0_#111] hover:scale-105"
-          >
-            Race Again (R) ↻
-          </button>
+          <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={startRace}
+              className="-skew-x-6 cursor-pointer rounded-xl border-[3px] border-ink bg-emerald-500 px-7 py-2.5 text-base font-black uppercase text-white shadow-[5px_5px_0_#111] hover:scale-105"
+            >
+              Race Again (R) ↻
+            </button>
+            {onReturnHub && (
+              <button
+                type="button"
+                onClick={onReturnHub}
+                className="-skew-x-6 cursor-pointer rounded-xl border-[3px] border-ink bg-white px-6 py-2.5 text-sm font-black uppercase text-ink shadow-[5px_5px_0_#111] hover:scale-105"
+              >
+                Mera Shehar 3D 🏙️
+              </button>
+            )}
+          </div>
         </div>
       )}
 

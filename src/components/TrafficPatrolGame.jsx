@@ -6,6 +6,7 @@ import {
   playFail,
   playHorn,
   playSuccess,
+  playUrgentTick,
 } from '../services/soundEngine'
 
 const ROUND_SECONDS = 30
@@ -14,7 +15,7 @@ const MAX_RED_VIOLATIONS = 3
 
 // Playable Canvas Game: Traffic Rules & Red-Light Patrol!
 // Stop before the zebra line on RED, honk crossing cows, and zap wrong-side scooters!
-function TrafficPatrolGame({ city, onComplete }) {
+function TrafficPatrolGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
   const canvasRef = useRef(null)
   const stateRef = useRef({
     phase: 'intro',
@@ -27,6 +28,7 @@ function TrafficPatrolGame({ city, onComplete }) {
     redDrainCarry: 0,
     progress: 0,
     timeLeft: ROUND_SECONDS,
+    lastUrgentSec: 0,
     score: 0,
     violations: 0,
     challans: 0,
@@ -92,6 +94,7 @@ function TrafficPatrolGame({ city, onComplete }) {
       redDrainCarry: 0,
       progress: 0,
       timeLeft: ROUND_SECONDS,
+      lastUrgentSec: 0,
       score: 0,
       violations: 0,
       challans: 0,
@@ -111,15 +114,39 @@ function TrafficPatrolGame({ city, onComplete }) {
     setPhase('playing')
   }
 
+  function togglePause() {
+    const s = stateRef.current
+    if (s.phase === 'playing') {
+      playClick()
+      s.moving = false
+      s.phase = 'paused'
+      setPhase('paused')
+    } else if (s.phase === 'paused') {
+      playClick()
+      s.phase = 'playing'
+      setPhase('playing')
+    }
+  }
+
   useEffect(() => {
     const cv = canvasRef.current
     if (!cv) return undefined
     const ctx = cv.getContext('2d')
 
     function onKeyDown(e) {
-      if (e.target?.closest?.('input, textarea, select, [contenteditable="true"]')) return
-      if (stateRef.current.phase !== 'playing') return
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.target?.closest?.('input, textarea, select, [contenteditable="true"], [role="dialog"]')) {
+        return
+      }
       const k = e.key.toLowerCase()
+      if ((k === 'p' || e.key === 'Escape') && !e.repeat) {
+        if (stateRef.current.phase === 'playing' || stateRef.current.phase === 'paused') {
+          e.preventDefault()
+          togglePause()
+          return
+        }
+      }
+      if (stateRef.current.phase !== 'playing') return
       if (e.key === 'ArrowUp' || k === 'w') {
         e.preventDefault()
         stateRef.current.moving = true
@@ -181,6 +208,11 @@ function TrafficPatrolGame({ city, onComplete }) {
 
       if (s.phase === 'playing') {
         s.timeLeft = Math.max(0, s.timeLeft - dt)
+        const ceilLeft = Math.ceil(s.timeLeft)
+        if (ceilLeft <= 5 && ceilLeft > 0 && ceilLeft !== s.lastUrgentSec) {
+          s.lastUrgentSec = ceilLeft
+          playUrgentTick()
+        }
         if (s.stallTimer > 0) s.stallTimer = Math.max(0, s.stallTimer - dt)
         if (s.toastTimer > 0) {
           s.toastTimer -= dt
@@ -499,13 +531,21 @@ function TrafficPatrolGame({ city, onComplete }) {
               {hud.score} pts (x{hud.combo})
             </span>
           </div>
-          <div className="flex gap-1.5">
+          <div className="pointer-events-auto flex items-center gap-1.5">
             <span className="rounded-lg border-2 border-ink bg-sky-300 px-2 py-0.5 text-ink sm:px-2.5 sm:py-1">
               Challans: {hud.challans}
             </span>
             <span className="rounded-lg border-2 border-ink bg-red-600 px-2 py-0.5 text-white sm:px-2.5 sm:py-1">
               Violations: {hud.violations}
             </span>
+            <button
+              type="button"
+              onClick={togglePause}
+              className="cursor-pointer rounded-lg border-2 border-ink bg-white px-2 py-0.5 text-ink hover:bg-cream sm:px-2.5 sm:py-1"
+              aria-label="Pause patrol"
+            >
+              ⏸
+            </button>
           </div>
         </div>
       )}
@@ -566,6 +606,40 @@ function TrafficPatrolGame({ city, onComplete }) {
         </div>
       )}
 
+      {phase === 'paused' && (
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-slate-950/75 px-4 text-center backdrop-blur-xs">
+          <span className="-skew-x-6 rounded-lg border-2 border-ink bg-amber-300 px-4 py-1 text-xs font-black uppercase text-ink">
+            Patrol Paused
+          </span>
+          <h3 className="mt-2 text-3xl font-black text-white">Batti Tod Mat ⏸</h3>
+          <div className="mt-4 flex flex-wrap justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={togglePause}
+              className="cursor-pointer rounded-xl border-[3px] border-ink bg-emerald-500 px-6 py-2 text-sm font-black uppercase text-white shadow-[4px_4px_0_#111]"
+            >
+              Resume (P) ▶
+            </button>
+            <button
+              type="button"
+              onClick={startGame}
+              className="cursor-pointer rounded-xl border-[3px] border-ink bg-saffron px-5 py-2 text-sm font-black uppercase text-ink shadow-[4px_4px_0_#111]"
+            >
+              Restart ↻
+            </button>
+            {onReturnHub && (
+              <button
+                type="button"
+                onClick={onReturnHub}
+                className="cursor-pointer rounded-xl border-[3px] border-ink bg-white px-5 py-2 text-sm font-black uppercase text-ink shadow-[4px_4px_0_#111]"
+              >
+                Mera Shehar 3D 🏙️
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {phase === 'finished' && result && (
         <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/75 px-4 text-center backdrop-blur-sm">
           <span className="-skew-x-6 rounded-lg border-2 border-ink bg-saffron px-4 py-1 text-xs font-black uppercase text-ink">
@@ -580,15 +654,32 @@ function TrafficPatrolGame({ city, onComplete }) {
           </h3>
           <p className="mt-1 text-xs font-bold text-cream">
             Challans Issued: {result.challans} · Red-Light Violations: {result.violations}
-            {result.suspended || (result.score === 0 && result.challans === 0) ? ' · 0 XP earned' : ''}
+            {lastRoundInfo?.gameId === 'traffic'
+              ? lastRoundInfo.xpEarned > 0
+                ? ` · +${lastRoundInfo.xpEarned} XP${lastRoundInfo.streak >= 2 ? ` (🔥x${lastRoundInfo.streak})` : ''}`
+                : ' · 0 XP earned'
+              : result.suspended || (result.score === 0 && result.challans === 0)
+                ? ' · 0 XP earned'
+                : ''}
           </p>
-          <button
-            type="button"
-            onClick={startGame}
-            className="mt-5 -skew-x-6 cursor-pointer rounded-xl border-[3px] border-ink bg-emerald-500 px-7 py-2.5 text-sm font-black uppercase text-white shadow-[4px_4px_0_#111]"
-          >
-            Play Again ↻
-          </button>
+          <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={startGame}
+              className="-skew-x-6 cursor-pointer rounded-xl border-[3px] border-ink bg-emerald-500 px-7 py-2.5 text-sm font-black uppercase text-white shadow-[4px_4px_0_#111]"
+            >
+              Play Again ↻
+            </button>
+            {onReturnHub && (
+              <button
+                type="button"
+                onClick={onReturnHub}
+                className="-skew-x-6 cursor-pointer rounded-xl border-[3px] border-ink bg-white px-6 py-2.5 text-sm font-black uppercase text-ink shadow-[4px_4px_0_#111]"
+              >
+                Mera Shehar 3D 🏙️
+              </button>
+            )}
+          </div>
         </div>
       )}
     </div>

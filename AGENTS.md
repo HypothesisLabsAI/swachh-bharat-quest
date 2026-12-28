@@ -26,11 +26,10 @@ Act as a patient, step-by-step coding mentor. The developer is a beginner buildi
 
 ## Current Status & Resume Point
 - **Last Updated:** 2026-12-28
-- **Active Branch:** `main` (Sprint 2 completed: auth transition lock & network error resilience, scoped pending queue, centralized dhol audio & section-scoped shake/confetti, input-guarded hotkeys, swept E-Challan collision & AFK-proof rival pacing in `Galli Race 3D`, 18 shuffled scenarios in `Swachh Tamasha`, Street Flood meter & animated rain in `Nala Safai Rush`, 3-strike red-light patrol in `Batti Tod Mat`, smooth rAF + 16 items + arrow/tap sorting in `Gaadiwala Aaya!`, and beacon+ring raycast in `Mera Shehar 3D`).
+- **Active Branch:** `main` (Sprint 3 completed: animated canvas litter-bug sprites + Plastic King Boss + 8 city-distinct monuments in `Chappal & Challan`, Master Volume + IndexedDB custom meme `SoundboardModal`, unified `Pause (P)` + post-round `Mera Shehar 3D` navigation across mini-games, hurdle tab indicators, lazy-loaded modals, City-vs-City Rivalry strip, Daily Swachh Streak + 3-goal checklist, and Sprint 2 review fixes).
 - **Git State:** Clean on `main` — `.env.local` strictly gitignored, zero API keys or private credentials in Git history.
 - **Live Cloud Infrastructure:**
   - **Firebase Spark Plan project:** `swachh-bharat-quest` (`asia-south1` Mumbai, Auth `Email/Password` + `Anonymous`, `swachh-web`, `swachh-bharat-quest.vercel.app` Authorized Domain, final tightened `firestore.rules` published with `0` errors).
   - **Vercel Production (`https://swachh-bharat-quest.vercel.app/`):** Auto-deploys `main` with `Live · Firebase`, strict CSP, and P0–P3 features.
 - **Next Milestone / Sprints:**
-  - **Sprint 3:** Animated canvas litter-bug sprites & multi-city monuments in `Chappal & Challan`, unified Pause/Post-Round summary UX, custom user-uploaded Indian meme soundboard mixer, daily streaks & canvas scorecard share.
-  - **Sprint 4:** Automated CI tests (`node --test` / Vitest) and final docs/release polish.
+  - **Sprint 4:** Automated CI unit/integration test suite (`node --test` / Vitest) and final documentation & release polish.

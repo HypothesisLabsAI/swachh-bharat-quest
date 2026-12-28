@@ -9,8 +9,385 @@ import {
 
 const ROUND_SECONDS = 25
 
+function drawCityMonument(ctx, cityId, mx, H, now) {
+  if (cityId === 'jaipur') {
+    // Stepped Pink City Hawa Mahal Jharokha Palace
+    ctx.fillStyle = '#be185d'
+    ctx.fillRect(mx - 122, H - 136, 244, 64)
+    ctx.fillStyle = '#ec4899'
+    ctx.fillRect(mx - 92, H - 166, 184, 32)
+    ctx.fillStyle = '#f472b6'
+    ctx.fillRect(mx - 54, H - 190, 108, 26)
+    ctx.fillStyle = '#fef08a'
+    for (let row = 0; row < 2; row++) {
+      for (let col = -3; col <= 3; col++) {
+        ctx.fillRect(mx + col * 28 - 6, H - 124 + row * 22, 12, 12)
+      }
+    }
+    return
+  }
+
+  if (cityId === 'indore') {
+    // Royal Golden Rajwada Palace Arch & Maratha Balconies
+    ctx.fillStyle = '#b45309'
+    ctx.fillRect(mx - 118, H - 144, 236, 72)
+    ctx.fillStyle = '#d97706'
+    ctx.fillRect(mx - 88, H - 172, 176, 30)
+    ctx.fillStyle = '#fbbf24'
+    ctx.fillRect(mx - 42, H - 196, 84, 26)
+    ctx.fillStyle = '#78350f'
+    ctx.beginPath()
+    ctx.arc(mx, H - 102, 28, Math.PI, 0)
+    ctx.fillRect(mx - 28, H - 102, 56, 30)
+    ctx.fill()
+    ctx.fillStyle = '#fef3c7'
+    for (const bx of [-78, -50, 50, 78]) {
+      ctx.fillRect(mx + bx - 8, H - 156, 16, 18)
+    }
+    return
+  }
+
+  if (cityId === 'varanasi') {
+    // Tiered Ganga Ghats Steps + Temple Shikhara + Flickering Diyas
+    ctx.fillStyle = '#9a3412'
+    ctx.fillRect(mx - 135, H - 94, 270, 22)
+    ctx.fillStyle = '#c2410c'
+    ctx.fillRect(mx - 110, H - 116, 220, 22)
+    ctx.fillStyle = '#ea580c'
+    ctx.beginPath()
+    ctx.moveTo(mx - 48, H - 116)
+    ctx.lineTo(mx, H - 204)
+    ctx.lineTo(mx + 48, H - 116)
+    ctx.closePath()
+    ctx.fill()
+    ctx.fillStyle = '#fde047'
+    ctx.fillRect(mx - 2, H - 216, 4, 14)
+    for (let i = -4; i <= 4; i++) {
+      const glow = 0.65 + Math.sin(now * 0.008 + i) * 0.35
+      ctx.fillStyle = `rgba(253, 224, 71, ${glow})`
+      ctx.beginPath()
+      ctx.arc(mx + i * 26, H - 78, 3.5, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    return
+  }
+
+  if (cityId === 'kolkata') {
+    // Iconic Twin-Tower Howrah Cantilever Span
+    ctx.fillStyle = '#334155'
+    ctx.fillRect(mx - 88, H - 182, 20, 110)
+    ctx.fillRect(mx + 68, H - 182, 20, 110)
+    ctx.strokeStyle = '#fbbf24'
+    ctx.lineWidth = 4
+    ctx.beginPath()
+    ctx.moveTo(mx - 138, H - 118)
+    ctx.lineTo(mx - 78, H - 178)
+    ctx.lineTo(mx, H - 146)
+    ctx.lineTo(mx + 78, H - 178)
+    ctx.lineTo(mx + 138, H - 118)
+    ctx.stroke()
+    ctx.fillStyle = '#475569'
+    ctx.fillRect(mx - 144, H - 118, 288, 12)
+    ctx.fillStyle = '#0284c7'
+    ctx.fillRect(mx - 148, H - 82, 296, 10)
+    return
+  }
+
+  if (cityId === 'kochi') {
+    // Kerala Chinese Fishing Nets & Backwater Pavilion
+    ctx.fillStyle = '#0f766e'
+    ctx.fillRect(mx - 76, H - 116, 152, 44)
+    ctx.fillStyle = '#f59e0b'
+    ctx.beginPath()
+    ctx.moveTo(mx - 92, H - 116)
+    ctx.lineTo(mx, H - 156)
+    ctx.lineTo(mx + 92, H - 116)
+    ctx.closePath()
+    ctx.fill()
+    ctx.strokeStyle = '#fde68a'
+    ctx.lineWidth = 4
+    ctx.beginPath()
+    ctx.moveTo(mx - 136, H - 72)
+    ctx.lineTo(mx - 96, H - 166)
+    ctx.lineTo(mx - 148, H - 136)
+    ctx.moveTo(mx + 136, H - 72)
+    ctx.lineTo(mx + 96, H - 166)
+    ctx.lineTo(mx + 148, H - 136)
+    ctx.stroke()
+    ctx.fillStyle = '#15803d'
+    ctx.beginPath()
+    ctx.arc(mx - 118, H - 168, 16, 0, Math.PI * 2)
+    ctx.arc(mx + 118, H - 168, 16, 0, Math.PI * 2)
+    ctx.fill()
+    return
+  }
+
+  if (cityId === 'bengaluru') {
+    // Vidhana Soudha Granite Columns & Central Dome + Pink Blossoms
+    ctx.fillStyle = '#cbd5e1'
+    ctx.fillRect(mx - 124, H - 142, 248, 70)
+    ctx.fillStyle = '#e2e8f0'
+    ctx.beginPath()
+    ctx.arc(mx, H - 142, 40, Math.PI, 0)
+    ctx.fill()
+    ctx.fillStyle = '#64748b'
+    for (let col = -5; col <= 5; col++) {
+      ctx.fillRect(mx + col * 20 - 3, H - 134, 6, 56)
+    }
+    ctx.fillStyle = '#f472b6'
+    ctx.beginPath()
+    ctx.arc(mx - 146, H - 102, 18, 0, Math.PI * 2)
+    ctx.arc(mx + 146, H - 102, 18, 0, Math.PI * 2)
+    ctx.fill()
+    return
+  }
+
+  if (cityId === 'pune') {
+    // Shaniwar Wada Bastion Gate & Saffron Pennant
+    ctx.fillStyle = '#44403c'
+    ctx.fillRect(mx - 114, H - 154, 42, 82)
+    ctx.fillRect(mx + 72, H - 154, 42, 82)
+    ctx.fillStyle = '#57534e'
+    ctx.fillRect(mx - 74, H - 140, 148, 68)
+    ctx.fillStyle = '#78350f'
+    ctx.beginPath()
+    ctx.arc(mx, H - 102, 28, Math.PI, 0)
+    ctx.fillRect(mx - 28, H - 102, 56, 30)
+    ctx.fill()
+    ctx.fillStyle = '#ff9933'
+    ctx.fillRect(mx - 2, H - 186, 3, 46)
+    ctx.beginPath()
+    ctx.moveTo(mx + 1, H - 186)
+    ctx.lineTo(mx + 30, H - 176)
+    ctx.lineTo(mx + 1, H - 166)
+    ctx.closePath()
+    ctx.fill()
+    return
+  }
+
+  if (cityId === 'chennai') {
+    // Striped Red & White Marina Lighthouse + Rotating Light Beam
+    ctx.fillStyle = '#0284c7'
+    ctx.fillRect(mx - 148, H - 84, 296, 12)
+    const stripes = ['#dc2626', '#f8fafc', '#dc2626', '#f8fafc', '#dc2626']
+    stripes.forEach((col, i) => {
+      ctx.fillStyle = col
+      ctx.fillRect(mx - 24 + i * 1.2, H - 96 - i * 20, 48 - i * 2.4, 20)
+    })
+    ctx.fillStyle = '#fef08a'
+    ctx.beginPath()
+    ctx.arc(mx, H - 200, 12, 0, Math.PI * 2)
+    ctx.fill()
+    const beamAngle = Math.sin(now * 0.002) * 0.4
+    ctx.fillStyle = 'rgba(254, 240, 138, 0.22)'
+    ctx.beginPath()
+    ctx.moveTo(mx, H - 200)
+    ctx.lineTo(mx - 130 + beamAngle * 90, H - 260)
+    ctx.lineTo(mx + 130 + beamAngle * 90, H - 260)
+    ctx.closePath()
+    ctx.fill()
+    return
+  }
+
+  // Default Heritage Arch Monument (custom & other Indian cities)
+  ctx.fillStyle = '#c2410c'
+  ctx.fillRect(mx - 125, H - 144, 24, 72)
+  ctx.fillRect(mx + 101, H - 144, 24, 72)
+  ctx.fillStyle = '#e07a16'
+  ctx.fillRect(mx - 102, H - 126, 204, 58)
+  ctx.fillStyle = '#f59e0b'
+  ctx.beginPath()
+  ctx.arc(mx, H - 126, 54, Math.PI, 0)
+  ctx.fill()
+  ctx.fillStyle = '#fde047'
+  ctx.fillRect(mx - 2, H - 196, 4, 18)
+  ctx.beginPath()
+  ctx.arc(mx, H - 198, 5, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = '#7c2d12'
+  for (const ox of [-58, 0, 58]) {
+    ctx.beginPath()
+    ctx.arc(mx + ox, H - 92, 16, Math.PI, 0)
+    ctx.fillRect(mx + ox - 16, H - 92, 32, 24)
+    ctx.fill()
+  }
+}
+
+function drawLitterBugSprite(ctx, en, now) {
+  const pulse = Math.sin(now * 0.015 + en.wobble)
+  const flap = Math.sin(now * 0.02 + en.wobble) * 6
+
+  ctx.save()
+  ctx.translate(en.x, en.y)
+
+  if (en.kind === 'plastic-boss') {
+    // Glowing Polythene King Boss with Crown & 3-HP Bar!
+    ctx.fillStyle = 'rgba(147, 51, 234, 0.35)'
+    ctx.beginPath()
+    ctx.arc(0, 0, en.radius + 9 + pulse * 3, 0, Math.PI * 2)
+    ctx.fill()
+
+    ctx.fillStyle = '#7e22ce'
+    ctx.strokeStyle = '#fde047'
+    ctx.lineWidth = 3.5
+    ctx.beginPath()
+    ctx.moveTo(-26, -10)
+    ctx.lineTo(-34, -32 - flap * 0.5)
+    ctx.lineTo(-14, -22)
+    ctx.lineTo(0, -34)
+    ctx.lineTo(14, -22)
+    ctx.lineTo(34, -32 + flap * 0.5)
+    ctx.lineTo(26, -10)
+    ctx.quadraticCurveTo(32, 26, 0, 28)
+    ctx.quadraticCurveTo(-32, 26, -26, -10)
+    ctx.closePath()
+    ctx.fill()
+    ctx.stroke()
+
+    // Golden Crown
+    ctx.fillStyle = '#facc15'
+    ctx.beginPath()
+    ctx.moveTo(-16, -26)
+    ctx.lineTo(-18, -42)
+    ctx.lineTo(-6, -34)
+    ctx.lineTo(0, -45)
+    ctx.lineTo(6, -34)
+    ctx.lineTo(18, -42)
+    ctx.lineTo(16, -26)
+    ctx.closePath()
+    ctx.fill()
+
+    // Menacing eyes & jagged grin
+    ctx.fillStyle = '#fff'
+    ctx.beginPath()
+    ctx.arc(-10, -2, 6, 0, Math.PI * 2)
+    ctx.arc(10, -2, 6, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = '#dc2626'
+    ctx.beginPath()
+    ctx.arc(-9, -2, 3, 0, Math.PI * 2)
+    ctx.arc(9, -2, 3, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.strokeStyle = '#fde047'
+    ctx.lineWidth = 2.5
+    ctx.beginPath()
+    ctx.moveTo(-13, 12)
+    ctx.lineTo(-5, 8)
+    ctx.lineTo(0, 14)
+    ctx.lineTo(5, 8)
+    ctx.lineTo(13, 12)
+    ctx.stroke()
+
+    // 3-Segment Boss HP Bar
+    const barW = 54
+    ctx.fillStyle = '#111827'
+    ctx.fillRect(-barW / 2 - 2, -56, barW + 4, 8)
+    for (let h = 0; h < en.maxHp; h++) {
+      ctx.fillStyle = h < en.hp ? '#ef4444' : '#334155'
+      ctx.fillRect(-barW / 2 + h * 18, -54, 16, 4)
+    }
+    ctx.restore()
+    return
+  }
+
+  // Danger halo behind standard litter-bugs
+  ctx.fillStyle = 'rgba(220, 38, 38, 0.55)'
+  ctx.beginPath()
+  ctx.arc(0, 0, en.radius + 3, 0, Math.PI * 2)
+  ctx.fill()
+
+  if (en.kind === 'polythene') {
+    // Flapping evil polythene bag monster
+    ctx.fillStyle = '#f8fafc'
+    ctx.strokeStyle = '#1f2937'
+    ctx.lineWidth = 2.5
+    ctx.beginPath()
+    ctx.moveTo(-16, -6)
+    ctx.lineTo(-22, -22 - flap * 0.6)
+    ctx.lineTo(-8, -12)
+    ctx.lineTo(8, -12)
+    ctx.lineTo(22, -22 + flap * 0.6)
+    ctx.lineTo(16, -6)
+    ctx.quadraticCurveTo(20, 18, 0, 20)
+    ctx.quadraticCurveTo(-20, 18, -16, -6)
+    ctx.closePath()
+    ctx.fill()
+    ctx.stroke()
+
+    ctx.fillStyle = '#ef4444'
+    ctx.beginPath()
+    ctx.arc(-6, 1, 3.2, 0, Math.PI * 2)
+    ctx.arc(6, 1, 3.2, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.strokeStyle = '#1f2937'
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.moveTo(-7, 9)
+    ctx.lineTo(0, 12)
+    ctx.lineTo(7, 9)
+    ctx.stroke()
+  } else if (en.kind === 'cup-bot') {
+    // Bouncing crushed soda cup villain with tilting straw
+    ctx.rotate(pulse * 0.16)
+    ctx.strokeStyle = '#fde047'
+    ctx.lineWidth = 3
+    ctx.beginPath()
+    ctx.moveTo(4, -14)
+    ctx.lineTo(12, -27)
+    ctx.stroke()
+
+    ctx.fillStyle = '#38bdf8'
+    ctx.strokeStyle = '#111827'
+    ctx.lineWidth = 2.2
+    ctx.beginPath()
+    ctx.moveTo(-14, -12)
+    ctx.lineTo(14, -12)
+    ctx.lineTo(10, 16)
+    ctx.lineTo(-10, 16)
+    ctx.closePath()
+    ctx.fill()
+    ctx.stroke()
+
+    ctx.fillStyle = '#fef08a'
+    ctx.fillRect(-16, -15, 32, 5)
+    ctx.fillStyle = '#111827'
+    ctx.fillRect(-7, -3, 4, 4)
+    ctx.fillRect(3, -3, 4, 4)
+    ctx.fillRect(-5, 6, 10, 3)
+  } else {
+    // Waddling garbage imp with kicking boots
+    const kick = Math.sin(now * 0.022 + en.wobble) * 5
+    ctx.fillStyle = '#111827'
+    ctx.fillRect(-12, 13 + kick * 0.4, 8, 7)
+    ctx.fillRect(4, 13 - kick * 0.4, 8, 7)
+
+    ctx.fillStyle = '#f97316'
+    ctx.strokeStyle = '#fef08a'
+    ctx.lineWidth = 2.2
+    ctx.beginPath()
+    ctx.arc(0, 0, 17, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.stroke()
+
+    ctx.fillStyle = '#fff'
+    ctx.beginPath()
+    ctx.arc(-6, -3, 4.2, 0, Math.PI * 2)
+    ctx.arc(6, -3, 4.2, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = '#111827'
+    ctx.beginPath()
+    ctx.arc(-5, -3, 2, 0, Math.PI * 2)
+    ctx.arc(5, -3, 2, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = '#7c2d12'
+    ctx.fillRect(-7, 6, 14, 4)
+  }
+
+  ctx.restore()
+}
+
 // Aim-and-Shoot Arcade Defense: launch spinning chappal & water-cannon jets to protect your landmark!
-function LandmarkDefenseGame({ city, onComplete }) {
+function LandmarkDefenseGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
   const canvasRef = useRef(null)
   const stateRef = useRef({
     phase: 'intro',
@@ -20,6 +397,9 @@ function LandmarkDefenseGame({ city, onComplete }) {
     blasted: 0,
     combo: 1,
     shake: 0,
+    aimAngle: -Math.PI / 2,
+    turretRecoil: 0,
+    bossSpawned: false,
     enemies: [],
     shots: [],
     splashes: [],
@@ -51,6 +431,9 @@ function LandmarkDefenseGame({ city, onComplete }) {
       blasted: 0,
       combo: 1,
       shake: 0,
+      aimAngle: -Math.PI / 2,
+      turretRecoil: 0,
+      bossSpawned: false,
       enemies: [],
       shots: [],
       splashes: [],
@@ -63,10 +446,44 @@ function LandmarkDefenseGame({ city, onComplete }) {
     setPhase('playing')
   }
 
+  function togglePause() {
+    const s = stateRef.current
+    if (s.phase === 'playing') {
+      playClick()
+      s.phase = 'paused'
+      setPhase('paused')
+    } else if (s.phase === 'paused') {
+      playClick()
+      s.phase = 'playing'
+      setPhase('playing')
+    }
+  }
+
   useEffect(() => {
     const cv = canvasRef.current
     if (!cv) return undefined
     const ctx = cv.getContext('2d')
+
+    // Cache gradient once outside animation loop (zero per-frame gradient allocations!)
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, cv.height)
+    skyGrad.addColorStop(0, '#0b1120')
+    skyGrad.addColorStop(0.65, '#1e3a8a')
+    skyGrad.addColorStop(1, '#312e81')
+
+    function onKeyDown(e) {
+      if (e.target?.closest?.('input, textarea, select, [contenteditable="true"], [role="dialog"]')) {
+        return
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return
+      const k = e.key.toLowerCase()
+      if (k === 'p' || e.key === 'Escape') {
+        if (stateRef.current.phase === 'playing' || stateRef.current.phase === 'paused') {
+          e.preventDefault()
+          togglePause()
+        }
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
 
     function handleFire(e) {
       const s = stateRef.current
@@ -75,10 +492,15 @@ function LandmarkDefenseGame({ city, onComplete }) {
       const mx = ((e.clientX - rect.left) / rect.width) * cv.width
       const my = ((e.clientY - rect.top) / rect.height) * cv.height
 
+      const sx = cv.width / 2
+      const sy = cv.height - 96
+      s.aimAngle = Math.atan2(my - sy, mx - sx)
+      s.turretRecoil = 1.0
+
       playSplash()
       s.shots.push({
-        sx: cv.width / 2,
-        sy: cv.height - 96,
+        sx,
+        sy,
         tx: mx,
         ty: my,
         progress: 0,
@@ -89,34 +511,53 @@ function LandmarkDefenseGame({ city, onComplete }) {
       for (let i = s.enemies.length - 1; i >= 0; i--) {
         const en = s.enemies[i]
         if (Math.hypot(mx - en.x, my - en.y) < en.radius + 20) {
-          s.enemies.splice(i, 1)
-          const pts = en.points * s.combo
-          s.blasted += 1
-          s.score += pts
-          s.shake = 0.25
-          s.popups.push({
-            x: en.x,
-            y: en.y - 10,
-            text: `CHALLAN ₹500! +${pts}${s.combo > 1 ? ` (x${s.combo})` : ''}`,
-            color: '#fde047',
-            life: 0.85,
-          })
-          s.combo = Math.min(8, s.combo + 1)
           hitAny = true
-          for (let k = 0; k < 10; k++) {
-            const ang = (k / 10) * Math.PI * 2 + Math.random() * 0.4
-            const spd = 80 + Math.random() * 105
-            s.sparks.push({
+          if (en.hp > 1) {
+            en.hp -= 1
+            en.y = Math.max(24, en.y - 22)
+            s.shake = 0.25
+            s.popups.push({
               x: en.x,
-              y: en.y,
-              vx: Math.cos(ang) * spd,
-              vy: Math.sin(ang) * spd,
-              life: 0.45,
-              color: k % 2 === 0 ? '#facc15' : '#38bdf8',
+              y: en.y - 18,
+              text: `ARMOR HIT! (${en.hp}/${en.maxHp})`,
+              color: '#c084fc',
+              life: 0.7,
             })
+            playChallanStamp()
+          } else {
+            s.enemies.splice(i, 1)
+            const pts = en.points * s.combo
+            s.blasted += 1
+            s.score += pts
+            s.shake = en.kind === 'plastic-boss' ? 0.5 : 0.25
+            s.popups.push({
+              x: en.x,
+              y: en.y - 10,
+              text:
+                en.kind === 'plastic-boss'
+                  ? `👑 BOSS BUSTED! +${pts}`
+                  : `CHALLAN ₹500! +${pts}${s.combo > 1 ? ` (x${s.combo})` : ''}`,
+              color: '#fde047',
+              life: 0.9,
+            })
+            s.combo = Math.min(8, s.combo + 1)
+            const sparkCount = en.kind === 'plastic-boss' ? 20 : 10
+            for (let k = 0; k < sparkCount; k++) {
+              const ang = (k / sparkCount) * Math.PI * 2 + Math.random() * 0.4
+              const spd = 85 + Math.random() * 120
+              s.sparks.push({
+                x: en.x,
+                y: en.y,
+                vx: Math.cos(ang) * spd,
+                vy: Math.sin(ang) * spd,
+                life: 0.5,
+                color: k % 2 === 0 ? '#facc15' : '#38bdf8',
+              })
+            }
+            playChallanStamp()
+            playSuccess(s.combo)
           }
-          playChallanStamp()
-          playSuccess(s.combo)
+          break
         }
       }
       if (!hitAny) {
@@ -142,15 +583,39 @@ function LandmarkDefenseGame({ city, onComplete }) {
       if (s.phase === 'playing') {
         s.timeLeft = Math.max(0, s.timeLeft - dt)
         if (s.shake > 0) s.shake = Math.max(0, s.shake - dt * 1.8)
+        if (s.turretRecoil > 0) s.turretRecoil = Math.max(0, s.turretRecoil - dt * 6)
+
+        // Mid-round Plastic King Boss wave!
+        if (!s.bossSpawned && s.timeLeft <= 13) {
+          s.bossSpawned = true
+          s.enemies.push({
+            kind: 'plastic-boss',
+            x: W / 2,
+            y: -36,
+            wobble: 0.5,
+            radius: 38,
+            speed: 30,
+            points: 250,
+            hp: 3,
+            maxHp: 3,
+          })
+          s.popups.push({
+            x: W / 2,
+            y: 66,
+            text: '👑 PLASTIC KING BOSS INCOMING!',
+            color: '#e879f9',
+            life: 1.4,
+          })
+        }
 
         s.spawnTimer -= dt
         if (s.spawnTimer <= 0) {
           const pace = Math.max(0.55, 1.15 - (ROUND_SECONDS - s.timeLeft) * 0.022)
           s.spawnTimer = pace
           const types = [
-            { icon: '🛍️', radius: 24, speed: 56, points: 25 },
-            { icon: '🥤', radius: 22, speed: 68, points: 30 },
-            { icon: '🚮', radius: 25, speed: 80, points: 45 },
+            { kind: 'polythene', radius: 25, speed: 58, points: 25, hp: 1, maxHp: 1 },
+            { kind: 'cup-bot', radius: 23, speed: 70, points: 35, hp: 1, maxHp: 1 },
+            { kind: 'litter-imp', radius: 26, speed: 82, points: 45, hp: 1, maxHp: 1 },
           ]
           const pick = types[Math.floor(Math.random() * types.length)]
           s.enemies.push({
@@ -161,11 +626,12 @@ function LandmarkDefenseGame({ city, onComplete }) {
           })
         }
 
-        // Update enemies approaching the landmark!
+        // Update animated litter-bugs approaching the landmark!
         for (let i = s.enemies.length - 1; i >= 0; i--) {
           const en = s.enemies[i]
           en.y += en.speed * dt
-          en.x += Math.sin(now * 0.004 + en.wobble) * 28 * dt
+          en.x += Math.sin(now * 0.004 + en.wobble) * (en.kind === 'plastic-boss' ? 42 : 28) * dt
+          en.x = Math.max(44, Math.min(W - 44, en.x))
           if (en.y > H - 72) {
             s.enemies.splice(i, 1)
             s.shields = Math.max(0, s.shields - 1)
@@ -235,12 +701,8 @@ function LandmarkDefenseGame({ city, onComplete }) {
         ctx.translate((Math.random() - 0.5) * s.shake * 14, (Math.random() - 0.5) * s.shake * 10)
       }
 
-      // Draw Sky + Twinkling Stars + Skyline
-      const sky = ctx.createLinearGradient(0, 0, 0, H)
-      sky.addColorStop(0, '#0b1120')
-      sky.addColorStop(0.65, '#1e3a8a')
-      sky.addColorStop(1, '#312e81')
-      ctx.fillStyle = sky
+      // Draw Cached Sky + Twinkling Stars + Skyline
+      ctx.fillStyle = skyGrad
       ctx.fillRect(0, 0, W, H)
 
       ctx.fillStyle = 'rgba(255, 248, 220, 0.55)'
@@ -266,43 +728,7 @@ function LandmarkDefenseGame({ city, onComplete }) {
 
       // City-distinct Heritage Monument silhouette!
       const mx = W / 2
-      if (city.id === 'jaipur') {
-        // Pink City Stepped Hawa Mahal Jharokha Palace!
-        ctx.fillStyle = '#be185d'
-        ctx.fillRect(mx - 120, H - 134, 240, 62)
-        ctx.fillStyle = '#ec4899'
-        ctx.fillRect(mx - 90, H - 164, 180, 32)
-        ctx.fillStyle = '#f472b6'
-        ctx.fillRect(mx - 54, H - 188, 108, 26)
-        ctx.fillStyle = '#fef08a'
-        for (let row = 0; row < 2; row++) {
-          for (let col = -3; col <= 3; col++) {
-            ctx.fillRect(mx + col * 28 - 6, H - 122 + row * 22, 12, 12)
-          }
-        }
-      } else {
-        ctx.fillStyle = '#c2410c'
-        ctx.fillRect(mx - 125, H - 144, 24, 72)
-        ctx.fillRect(mx + 101, H - 144, 24, 72)
-        ctx.fillStyle = '#e07a16'
-        ctx.fillRect(mx - 102, H - 126, 204, 58)
-        ctx.fillStyle = '#f59e0b'
-        ctx.beginPath()
-        ctx.arc(mx, H - 126, 54, Math.PI, 0)
-        ctx.fill()
-        ctx.fillStyle = '#fde047'
-        ctx.fillRect(mx - 2, H - 196, 4, 18)
-        ctx.beginPath()
-        ctx.arc(mx, H - 198, 5, 0, Math.PI * 2)
-        ctx.fill()
-        ctx.fillStyle = '#7c2d12'
-        for (const ox of [-58, 0, 58]) {
-          ctx.beginPath()
-          ctx.arc(mx + ox, H - 92, 16, Math.PI, 0)
-          ctx.fillRect(mx + ox - 16, H - 92, 32, 24)
-          ctx.fill()
-        }
-      }
+      drawCityMonument(ctx, city.id, mx, H, now)
 
       // Visual smudge marks when shields take hits
       const hitsTaken = Math.max(0, 3 - s.shields)
@@ -318,7 +744,33 @@ function LandmarkDefenseGame({ city, onComplete }) {
       ctx.fillStyle = '#fff8ec'
       ctx.font = 'bold 14px system-ui'
       ctx.textAlign = 'center'
-      ctx.fillText(city.landmark?.name || `${city.name} Landmark`, mx, H - 36)
+      ctx.fillText(city.landmark?.name || `${city.name} Landmark`, mx, H - 24)
+
+      // Rotating Defender Turret at (W/2, H-96)
+      ctx.save()
+      const kickDist = s.turretRecoil * 6
+      ctx.translate(
+        mx - Math.cos(s.aimAngle) * kickDist,
+        H - 96 - Math.sin(s.aimAngle) * kickDist,
+      )
+      ctx.fillStyle = '#1f2937'
+      ctx.beginPath()
+      ctx.arc(0, 0, 17, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.rotate(s.aimAngle)
+      ctx.fillStyle = '#38bdf8'
+      ctx.strokeStyle = '#111827'
+      ctx.lineWidth = 2.5
+      ctx.fillRect(2, -9, 26, 7)
+      ctx.strokeRect(2, -9, 26, 7)
+      ctx.fillStyle = '#ff9933'
+      ctx.fillRect(2, 2, 26, 7)
+      ctx.strokeRect(2, 2, 26, 7)
+      ctx.fillStyle = '#046a38'
+      ctx.beginPath()
+      ctx.arc(0, 0, 11, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.restore()
 
       // Flying spinning Chappal + Water-Jet Beam!
       for (const sh of s.shots) {
@@ -342,18 +794,9 @@ function LandmarkDefenseGame({ city, onComplete }) {
         ctx.restore()
       }
 
-      // Bright high-contrast incoming litter-bugs
+      // Procedural Animated Litter-Bug Sprites!
       for (const en of s.enemies) {
-        ctx.fillStyle = 'rgba(220, 38, 38, 0.72)'
-        ctx.beginPath()
-        ctx.arc(en.x, en.y, en.radius + 5, 0, Math.PI * 2)
-        ctx.fill()
-        ctx.strokeStyle = '#fde047'
-        ctx.lineWidth = 3
-        ctx.stroke()
-        ctx.font = '28px system-ui'
-        ctx.textAlign = 'center'
-        ctx.fillText(en.icon, en.x, en.y + 9)
+        drawLitterBugSprite(ctx, en, now)
       }
 
       for (const sp of s.splashes) {
@@ -390,9 +833,12 @@ function LandmarkDefenseGame({ city, onComplete }) {
     rafId = requestAnimationFrame(frame)
     return () => {
       cancelAnimationFrame(rafId)
+      window.removeEventListener('keydown', onKeyDown)
       cv.removeEventListener('pointerdown', handleFire)
     }
   }, [city.id, city.name, city.landmark?.name])
+
+  const summaryMatch = lastRoundInfo?.gameId === 'landmark' ? lastRoundInfo : null
 
   return (
     <div className="relative bg-slate-950">
@@ -404,7 +850,7 @@ function LandmarkDefenseGame({ city, onComplete }) {
       />
 
       {phase === 'playing' && (
-        <div className="pointer-events-none absolute top-2.5 left-2.5 right-2.5 flex flex-wrap justify-between gap-1.5 text-[10px] font-black sm:text-xs">
+        <div className="pointer-events-none absolute top-2.5 left-2.5 right-2.5 flex flex-wrap items-center justify-between gap-1.5 text-[10px] font-black sm:text-xs">
           <div className="flex flex-wrap gap-1.5">
             <span className="rounded-lg border-2 border-ink bg-white px-2 py-0.5 text-ink sm:px-2.5 sm:py-1">
               ⏱ {hud.timeLeft}s
@@ -416,9 +862,53 @@ function LandmarkDefenseGame({ city, onComplete }) {
               Blasted: {hud.blasted}
             </span>
           </div>
-          <span className="rounded-lg border-2 border-ink bg-saffron px-2 py-0.5 text-ink sm:px-2.5 sm:py-1">
-            Shields: {'🛡️'.repeat(Math.max(0, hud.shields)) || '💔'}
+          <div className="pointer-events-auto flex items-center gap-1.5">
+            <span className="rounded-lg border-2 border-ink bg-saffron px-2 py-0.5 text-ink sm:px-2.5 sm:py-1">
+              Shields: {'🛡️'.repeat(Math.max(0, hud.shields)) || '💔'}
+            </span>
+            <button
+              type="button"
+              onClick={togglePause}
+              className="cursor-pointer rounded-lg border-2 border-ink bg-white px-2 py-0.5 text-ink hover:bg-cream sm:px-2.5 sm:py-1"
+              aria-label="Pause game"
+            >
+              ⏸
+            </button>
+          </div>
+        </div>
+      )}
+
+      {phase === 'paused' && (
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-slate-950/75 px-4 text-center backdrop-blur-xs">
+          <span className="-skew-x-6 rounded-lg border-2 border-ink bg-amber-300 px-4 py-1 text-xs font-black uppercase text-ink">
+            Game Paused
           </span>
+          <h3 className="mt-2 text-3xl font-black text-white">Chappal &amp; Challan ⏸</h3>
+          <div className="mt-4 flex flex-wrap justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={togglePause}
+              className="cursor-pointer rounded-xl border-[3px] border-ink bg-emerald-500 px-6 py-2 text-sm font-black uppercase text-white shadow-[4px_4px_0_#111]"
+            >
+              Resume (P) ▶
+            </button>
+            <button
+              type="button"
+              onClick={startGame}
+              className="cursor-pointer rounded-xl border-[3px] border-ink bg-sky-400 px-5 py-2 text-sm font-black uppercase text-ink shadow-[4px_4px_0_#111]"
+            >
+              Restart ↻
+            </button>
+            {onReturnHub && (
+              <button
+                type="button"
+                onClick={onReturnHub}
+                className="cursor-pointer rounded-xl border-[3px] border-ink bg-white px-5 py-2 text-sm font-black uppercase text-ink shadow-[4px_4px_0_#111]"
+              >
+                Mera Shehar 3D 🏙️
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -431,8 +921,8 @@ function LandmarkDefenseGame({ city, onComplete }) {
             Chappal &amp; Challan 🩴
           </h3>
           <p className="mt-2 max-w-md text-xs font-bold text-cream sm:text-sm">
-            Tap falling plastic bags &amp; litter-bugs to launch your{' '}
-            <strong>Flying Chappal &amp; Water Cannon</strong> before they trash{' '}
+            Tap falling animated litter-bugs &amp; the Plastic King Boss to aim your{' '}
+            <strong>Chappal &amp; Water-Cannon Turret</strong> before they trash{' '}
             <strong>{city.landmark?.name || city.name}</strong>!
           </p>
           <button
@@ -459,15 +949,30 @@ function LandmarkDefenseGame({ city, onComplete }) {
           </h3>
           <p className="mt-1 text-xs font-bold text-cream">
             Litter-bugs Blasted: {result.blasted} · Shields Left: {result.shieldsLeft}/3
-            {result.blasted === 0 && !result.won ? ' · 0 XP earned' : ''}
+            {summaryMatch
+              ? summaryMatch.xpEarned > 0
+                ? ` · +${summaryMatch.xpEarned} XP${summaryMatch.streak >= 2 ? ` (🔥x${summaryMatch.streak})` : ''}`
+                : ' · 0 XP earned'
+              : ''}
           </p>
-          <button
-            type="button"
-            onClick={startGame}
-            className="mt-5 -skew-x-6 cursor-pointer rounded-xl border-[3px] border-ink bg-sky-400 px-7 py-2.5 text-sm font-black uppercase text-ink shadow-[4px_4px_0_#111]"
-          >
-            Play Again ↻
-          </button>
+          <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={startGame}
+              className="-skew-x-6 cursor-pointer rounded-xl border-[3px] border-ink bg-sky-400 px-7 py-2.5 text-sm font-black uppercase text-ink shadow-[4px_4px_0_#111]"
+            >
+              Play Again ↻
+            </button>
+            {onReturnHub && (
+              <button
+                type="button"
+                onClick={onReturnHub}
+                className="-skew-x-6 cursor-pointer rounded-xl border-[3px] border-ink bg-white px-6 py-2.5 text-sm font-black uppercase text-ink shadow-[4px_4px_0_#111]"
+              >
+                Mera Shehar 3D 🏙️
+              </button>
+            )}
+          </div>
         </div>
       )}
     </div>

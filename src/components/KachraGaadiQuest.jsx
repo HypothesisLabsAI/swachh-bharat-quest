@@ -5,6 +5,7 @@ import {
   playFail,
   playGaadiChime,
   playSuccess,
+  playUrgentTick,
 } from '../services/soundEngine'
 
 const ROUND_SECONDS = 22
@@ -50,7 +51,8 @@ function makeFallingBag(idCounter, laneHint = null, excludeLane = null) {
 }
 
 // Fast timed Falling-Bag Sorting Arcade inside Residential Colony!
-function KachraGaadiQuest({ city, onComplete, onMiss }) {
+function KachraGaadiQuest({ city, onComplete, onMiss, onReturnHub, lastRoundInfo }) {
+  const rootRef = useRef(null)
   const [phase, setPhase] = useState('intro')
   const [timeLeft, setTimeLeft] = useState(ROUND_SECONDS)
   const [bags, setBags] = useState([])
@@ -122,6 +124,19 @@ function KachraGaadiQuest({ city, onComplete, onMiss }) {
     setSpillFlash(false)
     setFeedback(null)
     setPhase('playing')
+  }
+
+  function togglePause() {
+    const s = stateRef.current
+    if (s.phase === 'playing') {
+      playClick()
+      s.phase = 'paused'
+      setPhase('paused')
+    } else if (s.phase === 'paused') {
+      playClick()
+      s.phase = 'playing'
+      setPhase('playing')
+    }
   }
 
   function finishRound() {
@@ -202,12 +217,21 @@ function KachraGaadiQuest({ city, onComplete, onMiss }) {
   }
 
   useEffect(() => {
-    if (phase !== 'playing') return undefined
+    if (phase !== 'playing' && phase !== 'paused') return undefined
 
     function onKeyDown(e) {
-      if (e.target?.closest?.('input, textarea, select, [contenteditable="true"]')) return
-      if (stateRef.current.phase !== 'playing' || e.repeat) return
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.target?.closest?.('input, textarea, select, [contenteditable="true"], [role="dialog"]')) {
+        return
+      }
+      if (e.repeat) return
       const k = e.key.toLowerCase()
+      if (k === 'p' || e.key === 'Escape') {
+        e.preventDefault()
+        togglePause()
+        return
+      }
+      if (stateRef.current.phase !== 'playing') return
       if (k === '1') handleSort('wet')
       else if (k === '2') handleSort('dry')
       else if (k === '3') handleSort('hazardous')
@@ -220,12 +244,19 @@ function KachraGaadiQuest({ city, onComplete, onMiss }) {
         stateRef.current.truckLaneIdx = Math.min(2, stateRef.current.truckLaneIdx + 1)
         setTruckLaneIdx(stateRef.current.truckLaneIdx)
       } else if (e.key === ' ' || e.key === 'Enter') {
+        if (!rootRef.current?.contains(e.target) && e.target?.closest?.('button, a, [role="tab"]')) {
+          return
+        }
         e.preventDefault()
         const activeBin = BINS[stateRef.current.truckLaneIdx]?.id || 'dry'
         handleSort(activeBin)
       }
     }
     window.addEventListener('keydown', onKeyDown)
+
+    if (phase !== 'playing') {
+      return () => window.removeEventListener('keydown', onKeyDown)
+    }
 
     let rafId = 0
     let lastTime = performance.now()
@@ -287,6 +318,7 @@ function KachraGaadiQuest({ city, onComplete, onMiss }) {
       if (ceilSec !== s.lastSec) {
         s.lastSec = ceilSec
         setTimeLeft(ceilSec)
+        if (ceilSec <= 5 && ceilSec > 0) playUrgentTick()
       }
 
       if (s.timeLeft <= 0) {
@@ -312,7 +344,10 @@ function KachraGaadiQuest({ city, onComplete, onMiss }) {
   const truckPct = BINS[truckLaneIdx]?.lanePct ?? 50
 
   return (
-    <div className="flex min-h-[380px] flex-col justify-center bg-gradient-to-br from-amber-50 via-cream to-emerald-50 p-4 sm:p-6">
+    <div
+      ref={rootRef}
+      className="relative flex min-h-[380px] flex-col justify-center bg-gradient-to-br from-amber-50 via-cream to-emerald-50 p-4 sm:p-6"
+    >
       {phase === 'intro' && (
         <div className="mx-auto max-w-lg text-center">
           <span className="inline-block -skew-x-6 rounded-lg border-2 border-ink bg-saffron px-3 py-1 text-[11px] font-black uppercase text-ink shadow-[2px_2px_0_#111]">
@@ -328,10 +363,7 @@ function KachraGaadiQuest({ city, onComplete, onMiss }) {
           </p>
           <button
             type="button"
-            onClick={() => {
-              playClick()
-              startRound()
-            }}
+            onClick={startRound}
             className="mt-6 -skew-x-6 cursor-pointer rounded-xl border-[3px] border-ink bg-emerald-500 px-8 py-3 text-base font-black uppercase text-white shadow-[5px_5px_0_#111] hover:scale-105"
           >
             Start 7 AM Catch →
@@ -341,17 +373,27 @@ function KachraGaadiQuest({ city, onComplete, onMiss }) {
 
       {phase === 'playing' && (
         <div className="mx-auto w-full max-w-xl">
-          <div className="mb-2 flex items-center justify-between text-xs font-black">
+          <div className="mb-2 flex items-center justify-between gap-2 text-xs font-black">
             <span className="rounded-lg border-2 border-ink bg-white px-2.5 py-1 text-ink">
               ✅ {correctCount} Sorted · Score {score} · 🔥x{combo}
             </span>
-            <span
-              className={`rounded-lg border-2 border-ink px-2.5 py-1 ${
-                timeLeft <= 6 ? 'bg-red-600 text-white animate-pulse' : 'bg-saffron text-ink'
-              }`}
-            >
-              ⏱ {timeLeft}s left
-            </span>
+            <div className="flex items-center gap-1.5">
+              <span
+                className={`rounded-lg border-2 border-ink px-2.5 py-1 ${
+                  timeLeft <= 6 ? 'bg-red-600 text-white animate-pulse' : 'bg-saffron text-ink'
+                }`}
+              >
+                ⏱ {timeLeft}s left
+              </span>
+              <button
+                type="button"
+                onClick={togglePause}
+                className="cursor-pointer rounded-lg border-2 border-ink bg-white px-2.5 py-1 text-ink hover:bg-cream"
+                aria-label="Pause shift"
+              >
+                ⏸
+              </button>
+            </div>
           </div>
 
           <div className="mb-3 h-2.5 w-full overflow-hidden rounded-full border-2 border-ink bg-white">
@@ -434,6 +476,40 @@ function KachraGaadiQuest({ city, onComplete, onMiss }) {
         </div>
       )}
 
+      {phase === 'paused' && (
+        <div className="mx-auto max-w-md text-center">
+          <span className="inline-block -skew-x-6 rounded-lg border-2 border-ink bg-amber-300 px-4 py-1 text-xs font-black uppercase text-ink">
+            Shift Paused
+          </span>
+          <h3 className="mt-3 text-3xl font-black text-emerald-india">Gaadiwala Aaya! ⏸</h3>
+          <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={togglePause}
+              className="cursor-pointer rounded-xl border-[3px] border-ink bg-emerald-500 px-6 py-2 text-sm font-black uppercase text-white shadow-[4px_4px_0_#111]"
+            >
+              Resume (P) ▶
+            </button>
+            <button
+              type="button"
+              onClick={startRound}
+              className="cursor-pointer rounded-xl border-[3px] border-ink bg-saffron px-5 py-2 text-sm font-black uppercase text-ink shadow-[4px_4px_0_#111]"
+            >
+              Restart ↻
+            </button>
+            {onReturnHub && (
+              <button
+                type="button"
+                onClick={onReturnHub}
+                className="cursor-pointer rounded-xl border-[3px] border-ink bg-white px-5 py-2 text-sm font-black uppercase text-ink shadow-[4px_4px_0_#111]"
+              >
+                Mera Shehar 3D 🏙️
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {phase === 'done' && (
         <div className="mx-auto max-w-md text-center">
           <span className="inline-block -skew-x-6 rounded-lg border-2 border-ink bg-saffron px-4 py-1 text-xs font-black uppercase text-ink">
@@ -448,14 +524,28 @@ function KachraGaadiQuest({ city, onComplete, onMiss }) {
               : city.lastDecision?.type === 'kachra-gaadi'
                 ? city.lastDecision.outcome
                 : 'XP and Colony Cleanliness updated live!'}
+            {lastRoundInfo?.gameId === 'kachra' && lastRoundInfo.xpEarned > 0
+              ? ` (+${lastRoundInfo.xpEarned} XP${lastRoundInfo.streak >= 2 ? ` · 🔥x${lastRoundInfo.streak}` : ''})`
+              : ''}
           </p>
-          <button
-            type="button"
-            onClick={startRound}
-            className="mt-5 -skew-x-6 cursor-pointer rounded-xl border-[3px] border-ink bg-emerald-500 px-7 py-2.5 text-sm font-black uppercase text-white shadow-[4px_4px_0_#111] hover:scale-105"
-          >
-            Play Again ↻
-          </button>
+          <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={startRound}
+              className="-skew-x-6 cursor-pointer rounded-xl border-[3px] border-ink bg-emerald-500 px-7 py-2.5 text-sm font-black uppercase text-white shadow-[4px_4px_0_#111] hover:scale-105"
+            >
+              Play Again ↻
+            </button>
+            {onReturnHub && (
+              <button
+                type="button"
+                onClick={onReturnHub}
+                className="-skew-x-6 cursor-pointer rounded-xl border-[3px] border-ink bg-white px-6 py-2.5 text-sm font-black uppercase text-ink shadow-[4px_4px_0_#111] hover:scale-105"
+              >
+                Mera Shehar 3D 🏙️
+              </button>
+            )}
+          </div>
         </div>
       )}
     </div>
