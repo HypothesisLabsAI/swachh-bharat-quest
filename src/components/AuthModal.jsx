@@ -35,6 +35,11 @@ function AuthModal({ cities, defaultCityId, pendingEvents = [], onClose, onAuthS
   const [citySearching, setCitySearching] = useState(false)
   const [citySearchNote, setCitySearchNote] = useState('')
   const searchReqRef = useRef(0)
+  const dialogRef = useRef(null)
+
+  useEffect(() => {
+    dialogRef.current?.focus()
+  }, [])
 
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -206,7 +211,11 @@ function AuthModal({ cities, defaultCityId, pendingEvents = [], onClose, onAuthS
         }
       }}
     >
-      <div className="my-auto max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl border-[3px] border-ink bg-white p-5 sm:p-6 shadow-[8px_8px_0_#1F2A24]">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        className="my-auto max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl border-[3px] border-ink bg-white p-5 shadow-[8px_8px_0_#1F2A24] focus:outline-none sm:p-6"
+      >
         <div className="flex items-start justify-between gap-2">
           <div>
             <span className="inline-block rounded-lg border-2 border-ink bg-saffron px-2.5 py-0.5 text-[10px] font-black uppercase text-ink">

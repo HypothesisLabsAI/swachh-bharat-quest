@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   getCustomClipSlots,
   getMasterVolume,
@@ -46,10 +46,16 @@ const CUSTOM_SLOTS = [
 ]
 
 function SoundboardModal({ soundEnabled, onToggleSound, onClose }) {
+  const dialogRef = useRef(null)
   const [volume, setVolume] = useState(() => Math.round(getMasterVolume() * 100))
   const [slots, setSlots] = useState(() => getCustomClipSlots())
+  const [busySlot, setBusySlot] = useState('')
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
+
+  useEffect(() => {
+    dialogRef.current?.focus()
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -76,7 +82,8 @@ function SoundboardModal({ soundEnabled, onToggleSound, onClose }) {
   }
 
   async function handleFileSelect(slotId, file) {
-    if (!file) return
+    if (!file || busySlot) return
+    setBusySlot(slotId)
     setError('')
     setStatus('')
     try {
@@ -85,10 +92,13 @@ function SoundboardModal({ soundEnabled, onToggleSound, onClose }) {
       setStatus(`Saved "${saved.name}" locally for ${slotId}!`)
     } catch (err) {
       setError(err?.message || 'Could not load audio file.')
+    } finally {
+      setBusySlot('')
     }
   }
 
   async function handleResetSlot(slotId) {
+    if (busySlot) return
     setError('')
     await removeCustomClip(slotId)
     setSlots(getCustomClipSlots())
@@ -105,7 +115,11 @@ function SoundboardModal({ soundEnabled, onToggleSound, onClose }) {
         if (e.target === e.currentTarget) onClose()
       }}
     >
-      <div className="my-auto max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl border-[3px] border-ink bg-white p-5 shadow-[8px_8px_0_#1F2A24] sm:p-6">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        className="my-auto max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl border-[3px] border-ink bg-white p-5 shadow-[8px_8px_0_#1F2A24] focus:outline-none sm:p-6"
+      >
         <div className="flex items-start justify-between gap-2">
           <div>
             <span className="inline-block rounded-lg border-2 border-ink bg-saffron px-2.5 py-0.5 text-[10px] font-black uppercase text-ink">
@@ -150,6 +164,11 @@ function SoundboardModal({ soundEnabled, onToggleSound, onClose }) {
             onChange={(e) => handleVolumeChange(e.target.value)}
             className="mt-2 w-full accent-emerald-india cursor-pointer"
           />
+          {!soundEnabled && (
+            <p className="mt-2 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-[10px] font-bold text-ink/80">
+              🔇 Sound is muted — unmute above to preview pads &amp; custom clips.
+            </p>
+          )}
         </div>
 
         {/* Playable Desi Meme SFX Pads */}
@@ -202,11 +221,18 @@ function SoundboardModal({ soundEnabled, onToggleSound, onClose }) {
                     >
                       ▶ Test
                     </button>
-                    <label className="cursor-pointer rounded-lg border border-ink bg-saffron px-2 py-1 text-[10px] font-black text-ink hover:bg-amber-300">
-                      Upload
+                    <label
+                      className={`rounded-lg border border-ink px-2 py-1 text-[10px] font-black ${
+                        busySlot === slot.id
+                          ? 'cursor-wait bg-amber-100 text-ink/60'
+                          : 'cursor-pointer bg-saffron text-ink hover:bg-amber-300'
+                      }`}
+                    >
+                      {busySlot === slot.id ? 'Loading...' : 'Upload'}
                       <input
                         type="file"
                         accept="audio/*"
+                        disabled={Boolean(busySlot)}
                         className="sr-only"
                         onChange={(e) => {
                           const file = e.target.files?.[0]
@@ -218,8 +244,9 @@ function SoundboardModal({ soundEnabled, onToggleSound, onClose }) {
                     {activeClip && (
                       <button
                         type="button"
+                        disabled={Boolean(busySlot)}
                         onClick={() => handleResetSlot(slot.id)}
-                        className="cursor-pointer rounded-lg border border-ink bg-red-50 px-2 py-1 text-[10px] font-black text-red-700 hover:bg-red-100"
+                        className="cursor-pointer rounded-lg border border-ink bg-red-50 px-2 py-1 text-[10px] font-black text-red-700 hover:bg-red-100 disabled:opacity-50"
                         aria-label={`Remove custom clip for ${slot.title}`}
                       >
                         ×

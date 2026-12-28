@@ -84,7 +84,7 @@ git push -u origin feat/city-<your-city>
 
 ## Pull Request Checklist
 - [ ] File is placed in `src/data/cities/<city>.json` (valid JSON, no trailing commas).
-- [ ] `npm run validate:cities` passes with `0` errors.
+- [ ] `npm test` and `npm run validate:cities` pass with `0` errors.
 - [ ] Uses the clean budget-free schema (no `budgetLakhs`/`costLakhs`/`dilemmas`).
 - [ ] All score fields are integers between `0` and `100`.
 - [ ] Coordinates are `[latitude, longitude]` (not swapped).
@@ -96,7 +96,7 @@ git push -u origin feat/city-<your-city>
 
 ## Great Beginner-Friendly PR Ideas
 - Add custom city palettes/road names in `src/game/swachhKaleshConfig.js`.
+- Add new city-distinct architectural monument silhouettes in `src/components/LandmarkDefenseGame.jsx`.
 - Add more real **Swachh Survekshan** scenarios to **Swachh Tamasha** (`src/components/DilemmaCard.jsx`).
 - Add more household waste items to **Gaadiwala Aaya!** (`src/engine/cleanlinessEngine.js`).
-- Add a **Custom Indian Meme Soundboard Mixer** (local browser `.mp3/.wav` uploads).
-- Add Vitest unit tests for `src/engine/cleanlinessEngine.js` and `src/engine/progressionEngine.js`.
+- Expand unit & integration tests inside `tests/` (`node --test`).

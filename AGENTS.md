@@ -14,22 +14,22 @@ Act as a patient, step-by-step coding mentor. The developer is a beginner buildi
 8. **Use the Virtual Studio Roles (`.agents/skills/`):** For specialized production tasks (PRD, balancing, UX/art, 3D/backend engineering, code/game/security review, QA, release, growth, or support), activate the matching role skill documented in [`.agents/README.md`](./.agents/README.md).
 
 ## Game Concept
-**Swachh Bharat Quest** is an original Indian civic-strategy web game (not a generic endless runner). Players clean Indian cities across 5 Cleanliness Levels while handling real-life challenges: lack of civic sense, poor waste segregation, informal waste workers, tight municipal budgets, political interference, and monsoon spikes.
+**Swachh Bharat Quest** is an original Indian civic-arcade & strategy web game (not a generic endless runner). Players register with any Indian city (8 starter cities + OpenStreetMap Nominatim search), explore **Mera Shehar 3D**, play **6 fast Hinglish mini-games** (*Galli Race 3D*, *Batti Tod Mat*, *Chappal & Challan*, *Gaadiwala Aaya!*, *Nala Safai Rush*, and *Swachh Tamasha*), clear automatic dirt hurdles across **50 hard levels** (zero municipal budget micromanagement), maintain **Daily Swachh Streaks**, and climb dual **City Rankings** and **Top Citizens** leaderboards.
 
 ## Roadmap (Update checkmarks as we finish)
 - [x] **Milestone 0:** React + Vite + Tailwind setup, welcome screen, and first GitHub push.
-- [x] **Milestone 1:** Interactive India map (`src/components/IndiaMap.jsx`) using `react-leaflet` with 4 starter cities (`jaipur.json`, `indore.json`, `varanasi.json`, `pune.json`), color-coded markers, and a clickable city stats side panel.
-- [x] **Milestone 2:** Core Cleanliness Engine (`src/engine/cleanlinessEngine.js`) + playable **Ward Panchayat Dilemma** decision-card quest that updates Cleanliness, Civic Sense, and Budget.
-- [x] **Milestone 3:** 5-Level visual progression, **Swachhata Landmark Restoration**, and a tactical **7 AM Kachra Gaadi** or **Pre-Monsoon Nala Blitz** quest.
-- [x] **Milestone 4:** Firebase Spark Plan integration (anonymous auth, batched mission writes, and a live single-document national city leaderboard).
-- [x] **Milestone 5:** Polish `README.md`, write `CONTRIBUTING.md` (how to add a city via PR), and deploy free on Vercel or Firebase Hosting.
+- [x] **Milestone 1:** Interactive India map (`src/components/IndiaMap.jsx`) using `react-leaflet` with 4 starter cities (now **8 starter cities** + dynamic custom-city map pins).
+- [x] **Milestone 2:** Core Cleanliness Engine (`src/engine/cleanlinessEngine.js`) + civic dilemma / rapid-fire *Swachh Tamasha* quest.
+- [x] **Milestone 3:** 50-level XP progression (`src/engine/progressionEngine.js`), **Chappal & Challan** landmark defense (animated sprites + boss + 8 city monuments), **Gaadiwala Aaya!**, **Nala Safai Rush**, **Batti Tod Mat**, and **Galli Race 3D**.
+- [x] **Milestone 4:** Firebase Spark Plan integration (Email/Password `@user_id` + Anonymous guest auth, single-doc City & User leaderboards, chunked transactions, hardened `firestore.rules`).
+- [x] **Milestone 5:** Open-source docs (`README.md`, `CONTRIBUTING.md`), live Vercel deployment, Desi Soundboard Mixer, `node --test` CI suite, and GitHub Actions workflow.
 
 ## Current Status & Resume Point
 - **Last Updated:** 2026-12-28
-- **Active Branch:** `main` (Sprint 3 completed: animated canvas litter-bug sprites + Plastic King Boss + 8 city-distinct monuments in `Chappal & Challan`, Master Volume + IndexedDB custom meme `SoundboardModal`, unified `Pause (P)` + post-round `Mera Shehar 3D` navigation across mini-games, hurdle tab indicators, lazy-loaded modals, City-vs-City Rivalry strip, Daily Swachh Streak + 3-goal checklist, and Sprint 2 review fixes).
+- **Active Branch:** `main` (Sprint 4 completed: modularized & GPU-instanced `Galli Race 3D` via `kaleshWorldBuilder.js` + cached shop-sign textures + `kaleshMinimap.js`, patched all Sprint 3 review dialog/audio/IDB/midnight/boss warnings, added zero-dep `node --test` suite in `tests/*.test.js` + `.github/workflows/ci.yml`, and synced docs).
 - **Git State:** Clean on `main` — `.env.local` strictly gitignored, zero API keys or private credentials in Git history.
 - **Live Cloud Infrastructure:**
   - **Firebase Spark Plan project:** `swachh-bharat-quest` (`asia-south1` Mumbai, Auth `Email/Password` + `Anonymous`, `swachh-web`, `swachh-bharat-quest.vercel.app` Authorized Domain, final tightened `firestore.rules` published with `0` errors).
-  - **Vercel Production (`https://swachh-bharat-quest.vercel.app/`):** Auto-deploys `main` with `Live · Firebase`, strict CSP, and P0–P3 features.
-- **Next Milestone / Sprints:**
-  - **Sprint 4:** Automated CI unit/integration test suite (`node --test` / Vitest) and final documentation & release polish.
+  - **Vercel Production (`https://swachh-bharat-quest.vercel.app/`):** Auto-deploys `main` with `Live · Firebase`, strict CSP, and P0–P4 features.
+- **Next Milestone / Release Check:**
+  - Ready for open-source community city PRs (`CONTRIBUTING.md`) and post-Sprint-4 playtesting on Vercel!

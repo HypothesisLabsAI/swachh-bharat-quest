@@ -56,10 +56,13 @@ function LeaderboardPanel({
   if (focusIdx > 0 && rankedCities[focusIdx - 1]) {
     const focus = rankedCities[focusIdx]
     const ahead = rankedCities[focusIdx - 1]
-    const gap = Math.max(1, combinedScore(ahead) - combinedScore(focus))
+    const gap = Math.max(0, combinedScore(ahead) - combinedScore(focus))
     rivalryBanner = {
       tone: 'chase',
-      text: `⚔️ City Rivalry: ${focus.name} (#${focusIdx + 1}) trails #${focusIdx} ${ahead.name} by ${gap} rank pts — ${gap <= 150 ? '1 win closes the gap!' : 'rally your city!'}`,
+      text:
+        gap === 0
+          ? `⚔️ City Rivalry: ${focus.name} (#${focusIdx + 1}) is tied on rank pts with #${focusIdx} ${ahead.name} (behind on games) — 1 win overtakes!`
+          : `⚔️ City Rivalry: ${focus.name} (#${focusIdx + 1}) trails #${focusIdx} ${ahead.name} by ${gap} rank pt${gap === 1 ? '' : 's'} — ${gap <= 150 ? '1 win closes the gap!' : 'rally your city!'}`,
     }
   } else if (focusIdx === 0 && rankedCities[1]) {
     const leader = rankedCities[0]

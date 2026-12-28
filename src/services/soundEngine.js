@@ -20,18 +20,32 @@ const customClipsCache = {
   challan: null,
   miss: null,
 }
+const activeSlotSources = {
+  victory: null,
+  challan: null,
+  miss: null,
+}
 
 function readStoredVolume() {
   if (typeof localStorage === 'undefined') return 0.8
-  const raw = parseFloat(localStorage.getItem(VOLUME_KEY) || '')
-  if (!Number.isFinite(raw)) return 0.8
-  return Math.max(0, Math.min(1, raw))
+  try {
+    const raw = parseFloat(localStorage.getItem(VOLUME_KEY) || '')
+    if (!Number.isFinite(raw)) return 0.8
+    return Math.max(0, Math.min(1, raw))
+  } catch {
+    return 0.8
+  }
 }
 
 function getContext() {
   if (typeof window === 'undefined') return null
   const AudioContextClass = window.AudioContext || window.webkitAudioContext
   if (!AudioContextClass) return null
+  if (audioCtx && audioCtx.state === 'closed') {
+    audioCtx = null
+    masterGainNode = null
+    cachedNoiseBuffer = null
+  }
   if (!audioCtx) {
     audioCtx = new AudioContextClass()
     masterGainNode = audioCtx.createGain()
@@ -69,11 +83,40 @@ function getNoiseBuffer(ctx) {
 
 export function isSoundEnabled() {
   if (typeof localStorage === 'undefined') return true
-  const stored = localStorage.getItem(MUTE_KEY)
-  return stored === null ? true : stored === 'true'
+  try {
+    const stored = localStorage.getItem(MUTE_KEY)
+    return stored === null ? true : stored === 'true'
+  } catch {
+    return true
+  }
+}
+
+function stopActiveSlotSource(slotId) {
+  const active = activeSlotSources[slotId]
+  if (!active) return
+  activeSlotSources[slotId] = null
+  try {
+    active.stop()
+  } catch {
+    // Ignore already stopped sources.
+  }
+  try {
+    active.disconnect()
+  } catch {
+    // Ignore disconnect errors.
+  }
+}
+
+function stopAllActiveSlots() {
+  for (const id of CUSTOM_SLOT_IDS) {
+    stopActiveSlotSource(id)
+  }
 }
 
 export function setSoundEnabled(enabled) {
+  if (!enabled) {
+    stopAllActiveSlots()
+  }
   if (typeof localStorage === 'undefined') return
   try {
     localStorage.setItem(MUTE_KEY, String(Boolean(enabled)))
@@ -122,8 +165,9 @@ export async function initCustomSoundSlots() {
   if (customClipLoadPromise) return customClipLoadPromise
 
   customClipLoadPromise = (async () => {
+    let db = null
     try {
-      const db = await openAudioDb()
+      db = await openAudioDb()
       if (!db) {
         customClipsInitialized = true
         return getCustomClipSlots()
@@ -134,6 +178,7 @@ export async function initCustomSoundSlots() {
         const req = store.getAll()
         req.onsuccess = () => resolve(req.result || [])
         req.onerror = () => reject(req.error)
+        tx.onabort = () => reject(tx.error || new Error('Audio read aborted'))
       })
       for (const row of rows) {
         if (CUSTOM_SLOT_IDS.includes(row?.slotId) && row?.data) {
@@ -148,6 +193,11 @@ export async function initCustomSoundSlots() {
     } catch {
       customClipsInitialized = true
     } finally {
+      try {
+        db?.close?.()
+      } catch {
+        // Ignore close errors.
+      }
       customClipLoadPromise = null
     }
     return getCustomClipSlots()
@@ -194,25 +244,38 @@ export async function saveCustomClip(slotId, file) {
     .trim()
     .slice(0, 40)
 
-  const db = await openAudioDb()
-  if (db) {
-    await new Promise((resolve, reject) => {
-      const tx = db.transaction(AUDIO_STORE_NAME, 'readwrite')
-      tx.objectStore(AUDIO_STORE_NAME).put({
-        slotId,
-        name: cleanName,
-        type: file.type || 'audio/mpeg',
-        data: arrayBuffer,
-        updatedAt: Date.now(),
+  let db = null
+  try {
+    db = await openAudioDb()
+    if (db) {
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(AUDIO_STORE_NAME, 'readwrite')
+        tx.objectStore(AUDIO_STORE_NAME).put({
+          slotId,
+          name: cleanName,
+          type: file.type || 'audio/mpeg',
+          data: arrayBuffer,
+          updatedAt: Date.now(),
+        })
+        tx.oncomplete = () => resolve()
+        tx.onerror = () => reject(tx.error || new Error('Could not save clip locally.'))
+        tx.onabort = () => reject(tx.error || new Error('Clip save aborted.'))
       })
-      tx.oncomplete = () => resolve()
-      tx.onerror = () => reject(tx.error || new Error('Could not save clip locally.'))
-    })
+    }
+  } catch {
+    // Still cache decoded clip in memory for the current session when IndexedDB is restricted.
+  } finally {
+    try {
+      db?.close?.()
+    } catch {
+      // Ignore close errors.
+    }
   }
 
+  stopActiveSlotSource(slotId)
   customClipsCache[slotId] = {
     name: cleanName,
-    rawData: arrayBuffer,
+    rawData: null,
     buffer: decoded,
   }
   return { slotId, name: cleanName }
@@ -220,28 +283,53 @@ export async function saveCustomClip(slotId, file) {
 
 export async function removeCustomClip(slotId) {
   if (!CUSTOM_SLOT_IDS.includes(slotId)) return
+  stopActiveSlotSource(slotId)
   customClipsCache[slotId] = null
+  let db = null
   try {
-    const db = await openAudioDb()
+    db = await openAudioDb()
     if (!db) return
     await new Promise((resolve, reject) => {
       const tx = db.transaction(AUDIO_STORE_NAME, 'readwrite')
       tx.objectStore(AUDIO_STORE_NAME).delete(slotId)
       tx.oncomplete = () => resolve()
       tx.onerror = () => reject(tx.error)
+      tx.onabort = () => reject(tx.error)
     })
   } catch {
     // Ignore storage cleanup failure
+  } finally {
+    try {
+      db?.close?.()
+    } catch {
+      // Ignore close errors.
+    }
   }
 }
 
-function playCustomEntry(entry, ctx) {
+function playDecodedBuffer(slotId, buffer, ctx) {
+  stopActiveSlotSource(slotId)
+  const src = ctx.createBufferSource()
+  src.buffer = buffer
+  src.connect(getOutputNode(ctx))
+  src.onended = () => {
+    if (activeSlotSources[slotId] === src) {
+      activeSlotSources[slotId] = null
+    }
+    try {
+      src.disconnect()
+    } catch {
+      // Ignore disconnect errors.
+    }
+  }
+  activeSlotSources[slotId] = src
+  src.start(0)
+  src.stop(ctx.currentTime + Math.min(4.0, buffer.duration || 4.0))
+}
+
+function playCustomEntry(slotId, entry, ctx) {
   if (entry.buffer) {
-    const src = ctx.createBufferSource()
-    src.buffer = entry.buffer
-    src.connect(getOutputNode(ctx))
-    src.start(0)
-    src.stop(ctx.currentTime + Math.min(4.0, entry.buffer.duration || 4.0))
+    playDecodedBuffer(slotId, entry.buffer, ctx)
     return true
   }
   if (entry.rawData && !entry.decoding) {
@@ -249,19 +337,19 @@ function playCustomEntry(entry, ctx) {
     ctx
       .decodeAudioData(entry.rawData.slice(0))
       .then((buf) => {
+        if (customClipsCache[slotId] !== entry) return
         entry.buffer = buf
+        entry.rawData = null
         entry.decoding = false
         if (isSoundEnabled()) {
-          const src = ctx.createBufferSource()
-          src.buffer = buf
-          src.connect(getOutputNode(ctx))
-          src.start(0)
-          src.stop(ctx.currentTime + Math.min(4.0, buf.duration || 4.0))
+          playDecodedBuffer(slotId, buf, ctx)
         }
       })
       .catch(() => {
-        entry.decoding = false
-        entry.rawData = null
+        if (customClipsCache[slotId] === entry) {
+          entry.decoding = false
+          entry.rawData = null
+        }
       })
     return true
   }
@@ -276,7 +364,7 @@ function playSlotOrSynth(slotId, synthFn) {
   const entry = customClipsCache[slotId]
   if (entry) {
     const ctx = getContext()
-    if (ctx && playCustomEntry(entry, ctx)) {
+    if (ctx && playCustomEntry(slotId, entry, ctx)) {
       return
     }
   }

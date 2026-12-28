@@ -19,7 +19,7 @@ An open-source Indian civic-arcade web game built around real **Swachh Surveksha
 | `🏙️` | **Mera Shehar 3D** | Explore a procedurally generated animated 3D city that visibly clears smog, trash piles, and murky water across **50 levels**. Click glowing beacons to launch games! |
 | `🏎️` | **Galli Race 3D** | Three.js 3D street-chaos race (`Day/Night`, metro train, glowing desi shops). Dodge **VIP cows** (`H` horn), grab **Garam Chai** turbo, avoid **Nimbu Mirchi** & **Pichkari Splat** traps, and throw **₹500 E-Challans** (`Space`)! |
 | `🚦` | **Batti Tod Mat** | Stop before the zebra line on **RED**, drive on **GREEN**, yield to cows & pedestrians, and click wrong-side scooters & window-litterers to issue challans. |
-| `🩴` | **Chappal & Challan** | Aim-and-shoot flying chappals & water cannons protecting city-distinct heritage landmarks (`CHALLAN ₹500!` combos up to `x8`). |
+| `🩴` | **Chappal & Challan** | Aim-and-shoot flying chappals & water cannons against animated litter-bug sprites & the **Plastic King Boss** across 8 city-distinct monuments (`CHALLAN ₹500!` combos up to `x8`). |
 | `🚛` | **Gaadiwala Aaya!** | Steer the rolling Kachra Gaadi (Keys `1/2/3` or touch bins) to catch & sort falling Wet, Dry, and Hazardous bags before they hit the street! |
 | `🌊` | **Nala Safai Rush** | Real-time 20-second monsoon surge blitz—rapidly blast all 4 storm drains past the `40%` dashed clear line before peak rain hits! |
 | `🎤` | **Swachh Tamasha** | Rapid-fire 30-second **Swachh Survekshan** Nukkad Show with 3 realistic Hinglish options & live host punchlines! |
@@ -30,14 +30,14 @@ An open-source Indian civic-arcade web game built around real **Swachh Surveksha
 
 - **Register With Any Indian City:** Search from the built-in catalog or **OpenStreetMap Nominatim** (policy-compliant submit-only + caching) right inside **Register**. Your city's 3D hub, 6 games, map pin, and leaderboard entry are created automatically!
 - **Strict One-City Membership Lock:** You can **view** any other city's stats, map, and 3D hub, **but can only play & rank for your own registered Home City** (enforced in UI, engine, leaderboard sync, and `firestore.rules`).
-- **50 Hard Levels & Auto Dirt Hurdles:** Tuned exponential XP curve (`L1→L2: 85 XP` up to `L49→L50: 2,158 XP`, ~`47,667` total XP) with automatic hurdles (*Monsoon Surge*, *Festival Eve Litter*, *Midnight Illegal Dumper*, *Rush-Hour Chaos*) firing every `45s` while in `Mera Shehar 3D` and every 3rd non-perfect game. Clearing a red hurdle grants **`+75 Bounty XP` + `100 Citizen Pts`**!
-- **In-Game `How to Play` Help:** Tailored goals, controls, and tips inside the Arcade Window for every game.
-- **Desi Web Audio Foley:** Zero-dependency noise-filtered synthesized *Gaadiwala* chime, Indian double-honk, VIP cow *"MOOO!"*, Garam Chai turbo whistle, rubber-stamp thuds, splashes, and celebratory *dhol* beats with a clean mute toggle.
-- **Dual Leaderboards:**
-  - **`🏙️ City Rankings`** — combines Cleanliness (`L1–L50`) + total Citizen Points.
+- **50 Hard Levels, Auto Hurdles & Daily Swachh Streak:** Tuned exponential XP curve (`L1→L2: 85 XP` up to `L49→L50: 2,158 XP`) with automatic hurdles (*Monsoon Surge*, *Festival Eve Litter*, *Midnight Illegal Dumper*, *Rush-Hour Chaos*) highlighted right inside the arcade tabs. Clearing a red hurdle grants **`+75 Bounty XP` + `100 Citizen Pts`**, and finishing the **3-Goal Daily Checklist** awards **`+150 Bonus XP`**!
+- **Unified `Pause (P)` & In-Game `How to Play` Help:** Pause cleanly mid-round in all 5 real-time games (`Resume`, `Restart`, or jump back to `Mera Shehar 3D`), plus tailored controls & tips inside the Arcade Window.
+- **Desi Web Audio & Client-Only Meme Soundboard (`🎛️`):** Zero-dependency Web Audio *Gaadiwala* chime, Indian double-honk, VIP cow *"MOOO!"*, Garam Chai turbo whistle, rubber-stamp thuds, and celebratory *dhol* beats—plus a **Soundboard Mixer** with **Master Volume** and browser-only IndexedDB custom `.mp3/.wav/.ogg/.m4a` meme clip overrides!
+- **Dual Leaderboards & City Rivalry:**
+  - **`🏙️ City Rankings`** — combines Cleanliness (`L1–L50`) + total Citizen Points (`Cleanliness% × 10 + Citizen Pts`) with a live **City-vs-City Rivalry** strip.
   - **`👤 Top Citizens`** — individual **`@user_id`** rankings with per-game filter chips!
 - **Security-First Auth:** Official **Firebase Auth** (salted scrypt) when `.env.local` keys are set, atomic batch username/profile creation, hardened per-city/per-user `firestore.rules`, plus browser **Web Crypto PBKDF2-SHA256 (`120,000` rounds) + random 16-byte salt + constant-time compare + 5-try/30s lockout** in local preview mode.
-- **Optimized Bundle:** Code-split vendor chunks (`three`, `firebase`, `leaflet`) + `React.lazy()` across all 7 arcade views (`Mera Shehar 3D` + 6 mini-games; ~`297 kB` main JS chunk).
+- **Optimized Bundle & Automated CI:** GPU-instanced Three.js corridor (`kaleshWorldBuilder.js`), code-split vendor chunks (`three`, `firebase`, `leaflet`) + `React.lazy()` modals & games, zero-dependency `node --test` suite, and GitHub Actions CI.
 
 ---
 
@@ -66,6 +66,7 @@ Open `http://localhost:5173`. Everything runs right away in **Local Preview** mo
 ### Scripts
 ```bash
 npm run dev              # Start local dev server
+npm run test             # Run automated unit & city schema tests (node --test)
 npm run build            # Build optimized production bundle into dist/
 npm run preview          # Preview dist/ locally
 npm run validate:cities  # Validate all src/data/cities/*.json files before PRs
@@ -111,39 +112,44 @@ npm run validate:cities  # Validate all src/data/cities/*.json files before PRs
 ```text
 swachh-bharat-quest/
 ├── .env.example                        # Firebase Spark Plan env template
+├── .github/workflows/ci.yml            # GitHub Actions CI (test + validate + build)
 ├── firestore.rules                     # Hardened rules (immutable cityId & usernames)
 ├── vercel.json                         # Free Vercel deployment config
 ├── CONTRIBUTING.md                     # How to add starter cities & PRs
+├── tests/                              # Zero-dep node --test unit & schema suites
 ├── src/
 │   ├── components/
 │   │   ├── CityHub3D.jsx               # Mera Shehar 3D (Three.js miniature city)
 │   │   ├── SwachhKaleshGame.jsx        # Galli Race 3D (Three.js street racer)
 │   │   ├── TrafficPatrolGame.jsx       # Batti Tod Mat (Canvas red-light game)
-│   │   ├── LandmarkDefenseGame.jsx     # Chappal & Challan (Canvas defense shooter)
+│   │   ├── LandmarkDefenseGame.jsx     # Chappal & Challan (Animated sprites + boss)
 │   │   ├── KachraGaadiQuest.jsx        # Gaadiwala Aaya! (Timed waste sorting)
 │   │   ├── NalaBlitzQuest.jsx          # Nala Safai Rush (Real-time drain blitz)
 │   │   ├── DilemmaCard.jsx             # Swachh Tamasha (Timed civic quiz)
+│   │   ├── SoundboardModal.jsx         # Master Volume + IndexedDB meme SFX mixer
 │   │   ├── GameInstructions.jsx        # How to Play help panel for all 7 modes
-│   │   ├── GameHudBar.jsx              # Clean sticky top HUD + Auth trigger
+│   │   ├── GameHudBar.jsx              # Sticky top HUD, streak badge & Auth trigger
 │   │   ├── GameVfxOverlay.jsx          # Confetti, floating popups & banners
 │   │   ├── AuthModal.jsx               # Login/Register + embedded city search
 │   │   ├── IndiaMap.jsx                # Leaflet map with 5-tier markers
-│   │   ├── CityStatsPanel.jsx          # 50-level XP bar, stats & game high scores
-│   │   └── LeaderboardPanel.jsx        # Dual Rankings (Cities & Top Citizens)
+│   │   ├── CityStatsPanel.jsx          # 50-level XP bar, daily goals & high scores
+│   │   └── LeaderboardPanel.jsx        # Dual Rankings + City Rivalry strip
 │   ├── data/cities/
 │   │   ├── index.js                    # Auto-loads *.json via import.meta.glob
 │   │   └── *.json                      # 8 starter cities (budget-free schema)
 │   ├── engine/
 │   │   ├── cleanlinessEngine.js        # Pure JS scorers for all 6 games
-│   │   └── progressionEngine.js        # 50-level XP curve, zones & auto-hurdles
+│   │   └── progressionEngine.js        # 50-level XP curve, zones, hurdles & streaks
 │   ├── game/
-│   │   └── swachhKaleshConfig.js       # Procedural 3D city palettes & road signs
+│   │   ├── swachhKaleshConfig.js       # Procedural 3D city palettes & disposal helper
+│   │   ├── kaleshWorldBuilder.js       # Instanced 3D street props & cached shop signs
+│   │   └── kaleshMinimap.js            # 2D circular GPS radar minimap renderer
 │   └── services/
 │       ├── authService.js              # Firebase Auth / PBKDF2-SHA256 + lockout
 │       ├── citySearchService.js        # Offline catalog + cached OSM Nominatim
 │       ├── firebase.js                 # Spark Plan Firebase initializer
-│       ├── leaderboardService.js       # Single-doc City & User boards + batching
-│       └── soundEngine.js              # Web Audio desi SFX synthesizer
+│       ├── leaderboardService.js       # Single-doc City & User boards + chunking
+│       └── soundEngine.js              # Web Audio desi SFX + custom IndexedDB clips
 ```
 
 ---

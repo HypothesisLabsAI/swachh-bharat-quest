@@ -1,10 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
+import { drawKaleshMinimap } from '../game/kaleshMinimap'
+import {
+  buildAutoRickshaw,
+  buildCow,
+  buildPickupMesh,
+  buildPlayerTruck,
+  buildRaceWorld,
+  buildRivalBuggy,
+} from '../game/kaleshWorldBuilder'
 import {
   KALESH_PICKUP_LEGEND,
-  KALESH_SHOP_LABELS,
   LANE_POSITIONS,
-  LANE_WIDTH,
   RACE_LENGTH_METERS,
   ROAD_WIDTH,
   disposeThreeTree,
@@ -22,273 +29,6 @@ import {
   playSuccess,
   playTurboWhistle,
 } from '../services/soundEngine'
-
-// Create a crisp canvas texture for desi shop signs & the highway gantry.
-function makeSignTexture(text, bg = '#046A38', fg = '#FFF8EC', width = 256, height = 64) {
-  const canvas = document.createElement('canvas')
-  canvas.width = width
-  canvas.height = height
-  const ctx = canvas.getContext('2d')
-  ctx.fillStyle = bg
-  ctx.fillRect(0, 0, width, height)
-  ctx.strokeStyle = '#1F2A24'
-  ctx.lineWidth = 6
-  ctx.strokeRect(3, 3, width - 6, height - 6)
-  ctx.fillStyle = fg
-  ctx.font = `900 ${Math.round(height * 0.44)}px system-ui, sans-serif`
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.fillText(text, width / 2, height / 2 + 2)
-  const tex = new THREE.CanvasTexture(canvas)
-  tex.colorSpace = THREE.SRGBColorSpace
-  return tex
-}
-
-// Build our chunky stylized 3D Kachra Gaadi (player truck).
-function buildPlayerTruck(theme) {
-  const group = new THREE.Group()
-
-  const bodyMat = new THREE.MeshStandardMaterial({ color: theme.truckBody, roughness: 0.45 })
-  const trimMat = new THREE.MeshStandardMaterial({ color: theme.truckTrim, roughness: 0.4 })
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.8 })
-  const glassMat = new THREE.MeshStandardMaterial({
-    color: 0xe0f2fe,
-    roughness: 0.15,
-    metalness: 0.2,
-  })
-  const lightMat = new THREE.MeshStandardMaterial({
-    color: 0xfef08a,
-    emissive: 0xfacc15,
-    emissiveIntensity: 1.5,
-  })
-
-  // Chassis
-  const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.55, 5.1), darkMat)
-  chassis.position.set(0, 0.65, 0)
-  group.add(chassis)
-
-  // Cab
-  const cab = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.55, 1.9), bodyMat)
-  cab.position.set(0, 1.65, -1.3)
-  group.add(cab)
-
-  // Saffron roof visor
-  const visor = new THREE.Mesh(new THREE.BoxGeometry(2.48, 0.22, 2.05), trimMat)
-  visor.position.set(0, 2.5, -1.32)
-  group.add(visor)
-
-  // Windshield
-  const windshield = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.72, 0.12), glassMat)
-  windshield.position.set(0, 1.86, -2.25)
-  group.add(windshield)
-
-  // Back twin-bin hopper (wet green + dry blue!)
-  const wetBin = new THREE.Mesh(
-    new THREE.BoxGeometry(1.12, 1.35, 2.7),
-    new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.5 }),
-  )
-  wetBin.position.set(-0.6, 1.55, 1.0)
-  group.add(wetBin)
-
-  const dryBin = new THREE.Mesh(
-    new THREE.BoxGeometry(1.12, 1.35, 2.7),
-    new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.5 }),
-  )
-  dryBin.position.set(0.6, 1.55, 1.0)
-  group.add(dryBin)
-
-  // Blinking roof beacon
-  const beaconMat = new THREE.MeshStandardMaterial({
-    color: 0xff9933,
-    emissive: 0xff9933,
-    emissiveIntensity: 2.0,
-  })
-  const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.28, 12), beaconMat)
-  beacon.position.set(0, 2.74, -1.3)
-  group.add(beacon)
-
-  // Headlights & taillights
-  const hlLeft = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.24, 0.1), lightMat)
-  hlLeft.position.set(-0.82, 1.15, -2.28)
-  const hlRight = hlLeft.clone()
-  hlRight.position.x = 0.82
-  group.add(hlLeft, hlRight)
-
-  const tailMat = new THREE.MeshStandardMaterial({
-    color: 0xef4444,
-    emissive: 0xdc2626,
-    emissiveIntensity: 1.4,
-  })
-  const tlLeft = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.22, 0.1), tailMat)
-  tlLeft.position.set(-0.82, 1.05, 2.38)
-  const tlRight = tlLeft.clone()
-  tlRight.position.x = 0.82
-  group.add(tlLeft, tlRight)
-
-  // Wheels
-  const wheelGeo = new THREE.CylinderGeometry(0.5, 0.5, 0.42, 14)
-  wheelGeo.rotateZ(Math.PI / 2)
-  const wheelOffsets = [
-    [-1.32, 0.5, -1.5],
-    [1.32, 0.5, -1.5],
-    [-1.32, 0.5, 1.45],
-    [1.32, 0.5, 1.45],
-  ]
-  const wheels = wheelOffsets.map(([x, y, z]) => {
-    const w = new THREE.Mesh(wheelGeo, darkMat)
-    w.position.set(x, y, z)
-    group.add(w)
-    return w
-  })
-
-  return { group, wheels, beacon }
-}
-
-// Build iconic Indian green-and-yellow Auto-Rickshaw obstacle.
-function buildAutoRickshaw() {
-  const g = new THREE.Group()
-  const greenMat = new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.45 })
-  const yellowMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 })
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.8 })
-
-  const base = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.9, 2.8), greenMat)
-  base.position.set(0, 0.8, 0)
-  const top = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.85, 2.15), yellowMat)
-  top.position.set(0, 1.65, 0.15)
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.18, 2.3), darkMat)
-  roof.position.set(0, 2.12, 0.15)
-  const wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.25, 10)
-  wheelGeo.rotateZ(Math.PI / 2)
-  const w1 = new THREE.Mesh(wheelGeo, darkMat)
-  w1.position.set(0, 0.32, -1.1)
-  const w2 = new THREE.Mesh(wheelGeo, darkMat)
-  w2.position.set(-0.85, 0.32, 0.85)
-  const w3 = w2.clone()
-  w3.position.x = 0.85
-  g.add(base, top, roof, w1, w2, w3)
-  return g
-}
-
-// Build a cheeky blocky low-poly VIP Road Cow.
-function buildCow() {
-  const g = new THREE.Group()
-  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xfafaf9, roughness: 0.8 })
-  const spotMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.8 })
-  const body = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.15, 1.2), whiteMat)
-  body.position.set(0, 1.15, 0)
-  const spot = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.6, 1.24), spotMat)
-  spot.position.set(-0.3, 1.3, 0)
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.8, 0.85), whiteMat)
-  head.position.set(1.55, 1.55, 0)
-  const horns = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.45, 0.95), spotMat)
-  horns.position.set(1.55, 2.05, 0)
-  const legGeo = new THREE.BoxGeometry(0.28, 0.75, 0.28)
-  const legs = [
-    [-0.95, 0.37, -0.38],
-    [-0.95, 0.37, 0.38],
-    [0.95, 0.37, -0.38],
-    [0.95, 0.37, 0.38],
-  ].map(([x, y, z]) => {
-    const leg = new THREE.Mesh(legGeo, whiteMat)
-    leg.position.set(x, y, z)
-    return leg
-  })
-  g.add(body, spot, head, horns, ...legs)
-  return g
-}
-
-// Build the rival red Litter-Buggy racing bot.
-function buildRivalBuggy() {
-  const g = new THREE.Group()
-  const redMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4 })
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.8 })
-  const base = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.95, 4.0), redMat)
-  base.position.set(0, 0.9, 0)
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.0, 1.8), darkMat)
-  cabin.position.set(0, 1.8, -0.5)
-  const siren = new THREE.Mesh(
-    new THREE.BoxGeometry(0.7, 0.28, 0.4),
-    new THREE.MeshStandardMaterial({
-      color: 0xfef08a,
-      emissive: 0xef4444,
-      emissiveIntensity: 1.8,
-    }),
-  )
-  siren.position.set(0, 2.45, -0.5)
-  g.add(base, cabin, siren)
-  return g
-}
-
-// Build glowing pickup / trap item with signature Delivery-Kalesh ground ring!
-function buildPickupMesh(type) {
-  const g = new THREE.Group()
-  let ringColor = 0x10b981
-  let bodyMesh = null
-
-  if (type === 'bag') {
-    ringColor = 0x10b981
-    bodyMesh = new THREE.Mesh(
-      new THREE.DodecahedronGeometry(0.72, 0),
-      new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.4 }),
-    )
-  } else if (type === 'chai') {
-    ringColor = 0xf59e0b
-    bodyMesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.55, 0.36, 0.95, 10),
-      new THREE.MeshStandardMaterial({
-        color: 0xfbbf24,
-        emissive: 0xd97706,
-        emissiveIntensity: 0.7,
-      }),
-    )
-  } else if (type === 'chappal') {
-    ringColor = 0x0284c7
-    bodyMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(0.6, 0.26, 1.35),
-      new THREE.MeshStandardMaterial({
-        color: 0x38bdf8,
-        emissive: 0x0284c7,
-        emissiveIntensity: 0.65,
-      }),
-    )
-  } else if (type === 'nimbu') {
-    ringColor = 0xdc2626
-    bodyMesh = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.68, 0),
-      new THREE.MeshStandardMaterial({
-        color: 0xa3e635,
-        emissive: 0xdc2626,
-        emissiveIntensity: 0.45,
-      }),
-    )
-  } else {
-    ringColor = 0xea580c
-    bodyMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(0.62, 10, 10),
-      new THREE.MeshStandardMaterial({
-        color: 0xea580c,
-        emissive: 0xc2410c,
-        emissiveIntensity: 0.6,
-      }),
-    )
-  }
-
-  bodyMesh.position.y = 1.15
-  const ringGeo = new THREE.RingGeometry(1.1, 1.5, 22)
-  ringGeo.rotateX(-Math.PI / 2)
-  const ring = new THREE.Mesh(
-    ringGeo,
-    new THREE.MeshBasicMaterial({
-      color: ringColor,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0.85,
-    }),
-  )
-  ring.position.y = 0.08
-  g.add(bodyMesh, ring)
-  return { group: g, body: bodyMesh }
-}
 
 function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
   const containerRef = useRef(null)
@@ -390,6 +130,7 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
       setPhase('paused')
     } else if (cur === 'paused') {
       playClick()
+      clearInputs()
       controlRef.current.phase = 'racing'
       setPhase('racing')
     }
@@ -454,173 +195,8 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
     dirLight.position.set(30, 55, 25)
     scene.add(dirLight)
 
-    // Road + ground plane
-    const totalLength = RACE_LENGTH_METERS + 260
-    const groundMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.95 })
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(180, totalLength), groundMat)
-    ground.rotation.x = -Math.PI / 2
-    ground.position.set(0, -0.05, -totalLength / 2 + 60)
-    scene.add(ground)
-
-    const road = new THREE.Mesh(
-      new THREE.PlaneGeometry(ROAD_WIDTH, totalLength),
-      new THREE.MeshStandardMaterial({ color: 0x262933, roughness: 0.9 }),
-    )
-    road.rotation.x = -Math.PI / 2
-    road.position.set(0, 0, -totalLength / 2 + 60)
-    scene.add(road)
-
-    // Curbs & dashed lane dividers
-    const dashGeo = new THREE.PlaneGeometry(0.32, 4.6)
-    dashGeo.rotateX(-Math.PI / 2)
-    const dashMat = new THREE.MeshBasicMaterial({ color: 0xfff8ec, transparent: true, opacity: 0.85 })
-    const curbGeo = new THREE.BoxGeometry(0.8, 0.35, 6)
-    const curbA = new THREE.MeshStandardMaterial({ color: 0xff9933 })
-    const curbB = new THREE.MeshStandardMaterial({ color: 0x111827 })
-
-    for (let z = 30; z > -RACE_LENGTH_METERS - 120; z -= 10) {
-      const d1 = new THREE.Mesh(dashGeo, dashMat)
-      d1.position.set(-LANE_WIDTH / 2, 0.03, z)
-      const d2 = d1.clone()
-      d2.position.x = LANE_WIDTH / 2
-      scene.add(d1, d2)
-
-      const useA = Math.abs(Math.round(z / 10)) % 2 === 0
-      const cL = new THREE.Mesh(curbGeo, useA ? curbA : curbB)
-      cL.position.set(-ROAD_WIDTH / 2 - 0.4, 0.17, z)
-      const cR = cL.clone()
-      cR.position.x = ROAD_WIDTH / 2 + 0.4
-      scene.add(cL, cR)
-    }
-
-    // Elevated Metro Viaduct + moving Metro Train!
-    const viaduct = new THREE.Mesh(
-      new THREE.BoxGeometry(5.5, 1.3, totalLength),
-      new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.7 }),
-    )
-    viaduct.position.set(17.5, 13.5, -totalLength / 2 + 60)
-    scene.add(viaduct)
-
-    const pillarGeo = new THREE.BoxGeometry(1.7, 13.5, 1.7)
-    const pillarMat = new THREE.MeshStandardMaterial({ color: 0x475569 })
-    for (let z = 0; z > -RACE_LENGTH_METERS - 80; z -= 42) {
-      const pillar = new THREE.Mesh(pillarGeo, pillarMat)
-      pillar.position.set(17.5, 6.75, z)
-      scene.add(pillar)
-    }
-
-    const metroTrain = new THREE.Group()
-    const trainBody = new THREE.Mesh(
-      new THREE.BoxGeometry(3.4, 3.0, 26),
-      new THREE.MeshStandardMaterial({
-        color: theme.metroColor,
-        emissive: theme.metroColor,
-        emissiveIntensity: 0.35,
-      }),
-    )
-    trainBody.position.y = 15.8
-    const trainStrip = new THREE.Mesh(
-      new THREE.BoxGeometry(3.52, 0.65, 24),
-      new THREE.MeshStandardMaterial({
-        color: 0xfef08a,
-        emissive: 0xfef08a,
-        emissiveIntensity: 1.3,
-      }),
-    )
-    trainStrip.position.y = 16.3
-    metroTrain.add(trainBody, trainStrip)
-    metroTrain.position.x = 17.5
-    scene.add(metroTrain)
-
-    // Roadside Buildings, Glowing Desi Shops, Trees & Streetlamps
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f })
-    const leafMat = new THREE.MeshStandardMaterial({ color: theme.treeColor, roughness: 0.7 })
-    const lampPoleMat = new THREE.MeshStandardMaterial({ color: 0x334155 })
-    const lampBulbMat = new THREE.MeshStandardMaterial({
-      color: 0xfef08a,
-      emissive: 0xfacc15,
-      emissiveIntensity: 1.8,
-    })
-
-    for (let z = 10, idx = 0; z > -RACE_LENGTH_METERS - 60; z -= 24, idx++) {
-      for (const side of [-1, 1]) {
-        const bHeight = 9 + ((idx * 7 + (side > 0 ? 3 : 1)) % 18)
-        const bColor = theme.buildingColors[(idx + (side > 0 ? 2 : 0)) % theme.buildingColors.length]
-        const building = new THREE.Mesh(
-          new THREE.BoxGeometry(9, bHeight, 12),
-          new THREE.MeshStandardMaterial({ color: bColor, roughness: 0.7 }),
-        )
-        building.position.set(side * (ROAD_WIDTH / 2 + 12 + (idx % 2) * 3), bHeight / 2, z)
-        scene.add(building)
-
-        // Glowing desi shop signboard on ground floor
-        if (idx % 2 === 0) {
-          const shopText = KALESH_SHOP_LABELS[(idx + (side > 0 ? 3 : 0)) % KALESH_SHOP_LABELS.length]
-          const sign = new THREE.Mesh(
-            new THREE.PlaneGeometry(7.2, 1.8),
-            new THREE.MeshBasicMaterial({
-              map: makeSignTexture(shopText, side > 0 ? '#046A38' : '#E07A16', '#FFF8EC'),
-            }),
-          )
-          sign.position.set(side * (ROAD_WIDTH / 2 + 7.2 + (idx % 2) * 3), 3.2, z)
-          sign.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2
-          scene.add(sign)
-        }
-
-        // Stylized street tree (pink blossoms in Bengaluru!)
-        const treeX = side * (ROAD_WIDTH / 2 + 3.2)
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 3.2, 6), trunkMat)
-        trunk.position.set(treeX, 1.6, z - 8)
-        const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(2.1, 0), leafMat)
-        crown.position.set(treeX, 4.3, z - 8)
-        scene.add(trunk, crown)
-
-        // Streetlamp
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 7.2, 6), lampPoleMat)
-        pole.position.set(side * (ROAD_WIDTH / 2 + 1.4), 3.6, z + 5)
-        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 8), lampBulbMat)
-        bulb.position.set(side * (ROAD_WIDTH / 2 + 0.5), 7.2, z + 5)
-        scene.add(pole, bulb)
-      }
-    }
-
-    // Overhead City Highway Sign Gantry at 120m
-    const gantryMat = new THREE.MeshStandardMaterial({ color: 0x334155 })
-    const gL = new THREE.Mesh(new THREE.BoxGeometry(0.6, 9, 0.6), gantryMat)
-    gL.position.set(-ROAD_WIDTH / 2 - 1, 4.5, -120)
-    const gR = gL.clone()
-    gR.position.x = ROAD_WIDTH / 2 + 1
-    const gBoard = new THREE.Mesh(
-      new THREE.BoxGeometry(ROAD_WIDTH + 2, 2.8, 0.4),
-      new THREE.MeshBasicMaterial({
-        map: makeSignTexture(
-          `${city.name.toUpperCase()} · ${theme.roadLabel}`,
-          '#046A38',
-          '#FFF8EC',
-          512,
-          96,
-        ),
-      }),
-    )
-    gBoard.position.set(0, 8.2, -120)
-    scene.add(gL, gR, gBoard)
-
-    // Finish Arch (Swachhata Gate at RACE_LENGTH_METERS)
-    const finL = new THREE.Mesh(
-      new THREE.BoxGeometry(1.1, 10, 1.1),
-      new THREE.MeshStandardMaterial({ color: 0xff9933 }),
-    )
-    finL.position.set(-ROAD_WIDTH / 2 - 0.5, 5, -RACE_LENGTH_METERS)
-    const finR = finL.clone()
-    finR.position.x = ROAD_WIDTH / 2 + 0.5
-    const finBoard = new THREE.Mesh(
-      new THREE.BoxGeometry(ROAD_WIDTH + 2.2, 3.0, 0.5),
-      new THREE.MeshBasicMaterial({
-        map: makeSignTexture('SWACHH FINISH LINE 🏁', '#FACC15', '#1F2A24', 512, 96),
-      }),
-    )
-    finBoard.position.set(0, 9.2, -RACE_LENGTH_METERS)
-    scene.add(finL, finR, finBoard)
+    // Static instanced city corridor (road, curbs, metro viaduct, shops, trees & gantries)
+    const { groundMat, lampBulbMat, metroTrain } = buildRaceWorld(scene, city, theme)
 
     // Player Truck + Rival Buggy
     const playerRig = buildPlayerTruck(theme)
@@ -756,41 +332,49 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
 
     resetSimulation()
 
-    // Keyboard controls (ignore events while typing in forms/dialogs or holding modifier keys!)
+    // Keyboard controls (ignore events while dialogs are open or typing in form inputs!)
     function onKeyDown(e) {
       if (e.ctrlKey || e.metaKey || e.altKey) return
-      if (e.target?.closest?.('input, textarea, select, [contenteditable="true"], [role="dialog"]')) {
+      if (
+        document.querySelector('[role="dialog"]') ||
+        e.target?.closest?.('input, textarea, select, [contenteditable="true"]')
+      ) {
         return
       }
       const k = e.key.toLowerCase()
+      const curPhase = controlRef.current.phase
       if ((k === 'p' || e.key === 'Escape') && !e.repeat) {
-        if (controlRef.current.phase === 'racing' || controlRef.current.phase === 'paused') {
+        if (curPhase === 'racing' || curPhase === 'paused') {
           e.preventDefault()
           togglePause()
           return
         }
       }
+      if (
+        k === 'r' &&
+        !e.repeat &&
+        (curPhase === 'racing' || curPhase === 'paused' || curPhase === 'finished')
+      ) {
+        startRace()
+        return
+      }
+      if (curPhase !== 'racing' && curPhase !== 'countdown') return
       if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) {
-        if (controlRef.current.phase === 'racing' || controlRef.current.phase === 'countdown') {
-          e.preventDefault()
-        }
+        e.preventDefault()
       }
       if (k === 'a' || k === 'arrowleft') inputRef.current.left = true
       if (k === 'd' || k === 'arrowright') inputRef.current.right = true
       if (k === 'w' || k === 'arrowup') inputRef.current.up = true
       if (k === 's' || k === 'arrowdown') inputRef.current.down = true
       if (k === 'shift') {
-        if (!e.repeat && !inputRef.current.drift && controlRef.current.phase === 'racing') {
+        if (!e.repeat && !inputRef.current.drift && curPhase === 'racing') {
           playDriftWhoosh()
         }
         inputRef.current.drift = true
       }
-      if (e.repeat) return
+      if (e.repeat || curPhase !== 'racing') return
       if (k === ' ') inputRef.current.fireQueued = true
       if (k === 'h') inputRef.current.hornQueued = true
-      if (k === 'r' && (controlRef.current.phase === 'racing' || controlRef.current.phase === 'paused' || controlRef.current.phase === 'finished')) {
-        startRace()
-      }
     }
 
     function onKeyUp(e) {
@@ -824,102 +408,6 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
       renderer.setSize(w, h)
     })
     resizeObserver.observe(mount)
-
-    // Helper: draw bottom-right GPS minimap!
-    function drawMinimap() {
-      const cv = minimapRef.current
-      if (!cv) return
-      const ctx = cv.getContext('2d')
-      const size = cv.width
-      const cx = size / 2
-      const cy = size / 2
-
-      ctx.clearRect(0, 0, size, size)
-      ctx.save()
-      ctx.beginPath()
-      ctx.arc(cx, cy, cx - 3, 0, Math.PI * 2)
-      ctx.clip()
-
-      // Background
-      ctx.fillStyle = '#0f172a'
-      ctx.fillRect(0, 0, size, size)
-
-      // Road strip
-      ctx.fillStyle = '#334155'
-      ctx.fillRect(cx - 18, 0, 36, size)
-      ctx.strokeStyle = '#fbbf24'
-      ctx.setLineDash([4, 4])
-      ctx.beginPath()
-      ctx.moveTo(cx, 0)
-      ctx.lineTo(cx, size)
-      ctx.stroke()
-      ctx.setLineDash([])
-
-      // Map world coords around player (looking 180m ahead)
-      const scaleZ = 0.42
-      const scaleX = 1.75
-
-      // Nearby pickups
-      for (const p of pickups) {
-        if (!p.active) continue
-        const dz = p.z - sim.pz
-        if (dz > 25 || dz < -180) continue
-        ctx.fillStyle =
-          p.type === 'nimbu' || p.type === 'pichkari'
-            ? '#ef4444'
-            : p.type === 'chai'
-              ? '#fbbf24'
-              : '#10b981'
-        ctx.beginPath()
-        ctx.arc(cx + p.x * scaleX, cy + 28 + dz * scaleZ, 2.7, 0, Math.PI * 2)
-        ctx.fill()
-      }
-
-      // Nearby traffic Auto-Rickshaws & VIP Road Cows
-      for (const obs of obstacles) {
-        if (obs.hit || obs.clearedByHorn) continue
-        const odz = obs.z - sim.pz
-        if (odz > 25 || odz < -180) continue
-        ctx.fillStyle = obs.kind === 'cow' ? '#f8fafc' : '#facc15'
-        ctx.fillRect(cx + obs.x * scaleX - 2.8, cy + 28 + odz * scaleZ - 2.8, 5.6, 5.6)
-      }
-
-      // Rival dot
-      const rdz = sim.rivalZ - sim.pz
-      if (rdz <= 40 && rdz >= -200) {
-        ctx.fillStyle = '#ef4444'
-        ctx.beginPath()
-        ctx.arc(cx + sim.rivalX * scaleX, cy + 28 + rdz * scaleZ, 5, 0, Math.PI * 2)
-        ctx.fill()
-        ctx.strokeStyle = '#ffffff'
-        ctx.lineWidth = 1.5
-        ctx.stroke()
-      }
-
-      // Finish line strip if close
-      const fdz = -RACE_LENGTH_METERS - sim.pz
-      if (fdz > -200) {
-        ctx.fillStyle = '#facc15'
-        ctx.fillRect(cx - 18, cy + 28 + fdz * scaleZ, 36, 4)
-      }
-
-      // Player arrow
-      ctx.fillStyle = '#22c55e'
-      ctx.beginPath()
-      ctx.moveTo(cx + sim.px * scaleX, cy + 20)
-      ctx.lineTo(cx + sim.px * scaleX - 5.5, cy + 33)
-      ctx.lineTo(cx + sim.px * scaleX + 5.5, cy + 33)
-      ctx.closePath()
-      ctx.fill()
-
-      ctx.restore()
-      // Crisp comic border ring
-      ctx.strokeStyle = '#facc15'
-      ctx.lineWidth = 3
-      ctx.beginPath()
-      ctx.arc(cx, cy, cx - 2, 0, Math.PI * 2)
-      ctx.stroke()
-    }
 
     // Hoisted reusable vectors & colors so animate() makes zero per-frame allocations
     const nightBgColor = new THREE.Color(0x0f1730)
@@ -1252,7 +740,12 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
       }
 
       renderer.render(scene, camera)
-      drawMinimap()
+      drawKaleshMinimap(minimapRef.current, {
+        sim,
+        pickups,
+        obstacles,
+        raceLength: RACE_LENGTH_METERS,
+      })
     }
 
     rafId = requestAnimationFrame(animate)

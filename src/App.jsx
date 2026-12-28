@@ -24,6 +24,7 @@ import {
   getCumulativeXpForLevel,
   getDailyChecklistStatus,
   getLevelProgressFromXp,
+  getLocalDateKey,
   loadDailyStreak,
   recordDailyMissionProgress,
   saveDailyStreak,
@@ -713,22 +714,32 @@ function App() {
     })
     setDailyState(dailyRes.state)
 
-    if (dailyRes.bonusXpAwarded > 0) {
-      const bonusXpRes = addCityXp(finalCity, dailyRes.bonusXpAwarded)
+    const bonusXpRes =
+      dailyRes.bonusXpAwarded > 0 ? addCityXp(finalCity, dailyRes.bonusXpAwarded) : null
+    if (bonusXpRes) {
       finalCity = bonusXpRes.city
-      triggerCelebration(
-        `🔥 DAILY CHECKLIST COMPLETE! (${dailyRes.state.streakDays}d Streak)`,
-        `+${dailyRes.bonusXpAwarded} Bonus XP for ${finalCity.name}!`,
-      )
+      if (prog.leveledUp || isPerfect) {
+        spawnPopup(
+          `🔥 Daily Checklist +${dailyRes.bonusXpAwarded} Bonus XP! (${dailyRes.state.streakDays}d Streak)`,
+          'horn',
+          '22%',
+        )
+      } else {
+        triggerCelebration(
+          `🔥 DAILY CHECKLIST COMPLETE! (${dailyRes.state.streakDays}d Streak)`,
+          `+${dailyRes.bonusXpAwarded} Bonus XP for ${finalCity.name}!`,
+        )
+      }
     }
 
+    const leveledUpNow = prog.leveledUp || Boolean(bonusXpRes?.leveledUp)
     setCityStates((prev) => ({ ...prev, [cityId]: finalCity }))
     setLastRoundInfo({
       gameId: activeGame,
       xpEarned: prog.totalEarnedXp + dailyRes.bonusXpAwarded,
       streak: prog.nextStreak,
       hurdleCleared: prog.clearedHurdle,
-      leveledUp: prog.leveledUp,
+      leveledUp: leveledUpNow,
       bonusXp: dailyRes.bonusXpAwarded,
     })
     queueMission(finalCity, missionType, points + prog.bonusPoints)
@@ -1034,7 +1045,9 @@ function App() {
     setSyncMessage('Local City & User leaderboards reset.')
   }
 
-  const dailyChecklist = getDailyChecklistStatus(dailyState)
+  const displayDaily =
+    dailyState.dateKey === getLocalDateKey() ? dailyState : loadDailyStreak(ownerScope)
+  const dailyChecklist = getDailyChecklistStatus(displayDaily)
   const activeHurdleZoneIds = new Set(
     (selectedCity?.activeHurdles || []).map((h) => h.zoneId),
   )
@@ -1239,7 +1252,7 @@ function App() {
             <div className="flex flex-wrap items-center justify-between gap-2 border-t-2 border-ink/15 bg-amber-50/90 px-4 py-1.5 text-[11px] font-bold text-ink">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="rounded-md border border-ink/25 bg-saffron/30 px-2 py-0.5 font-black text-ink">
-                  🔥 {dailyState.streakDays || 0}d Streak
+                  🔥 {displayDaily.streakDays || 0}d Streak
                 </span>
                 {dailyChecklist.goals.map((g) => (
                   <span
@@ -1255,7 +1268,7 @@ function App() {
                 ))}
               </div>
               <span className="text-[10px] font-black text-emerald-india">
-                {dailyState.bonusClaimedToday ? '🎁 +150 Daily Bonus Claimed!' : '🎁 Complete all 3 for +150 XP!'}
+                {displayDaily.bonusClaimedToday ? '🎁 +150 Daily Bonus Claimed!' : '🎁 Complete all 3 for +150 XP!'}
               </span>
             </div>
 

@@ -5,7 +5,7 @@ import {
   signOut,
 } from 'firebase/auth'
 import { doc, getDoc, serverTimestamp, writeBatch } from 'firebase/firestore'
-import { auth, db, ensureAnonymousPlayer, isFirebaseConfigured } from './firebase'
+import { auth, db, ensureAnonymousPlayer, isFirebaseConfigured } from './firebase.js'
 
 // Storage keys (never store plaintext passwords anywhere!)
 const USERS_DB_KEY = 'swachh-bharat-quest-users-v1'

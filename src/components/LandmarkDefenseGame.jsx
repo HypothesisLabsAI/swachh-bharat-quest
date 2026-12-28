@@ -442,6 +442,13 @@ function LandmarkDefenseGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
       spawnTimer: 0.75,
       hudTick: 0,
     }
+    setHud({
+      timeLeft: ROUND_SECONDS,
+      shields: 3,
+      score: 0,
+      blasted: 0,
+      combo: 1,
+    })
     setResult(null)
     setPhase('playing')
   }
@@ -471,7 +478,10 @@ function LandmarkDefenseGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
     skyGrad.addColorStop(1, '#312e81')
 
     function onKeyDown(e) {
-      if (e.target?.closest?.('input, textarea, select, [contenteditable="true"], [role="dialog"]')) {
+      if (
+        document.querySelector('[role="dialog"]') ||
+        e.target?.closest?.('input, textarea, select, [contenteditable="true"]')
+      ) {
         return
       }
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return
@@ -514,7 +524,7 @@ function LandmarkDefenseGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
           hitAny = true
           if (en.hp > 1) {
             en.hp -= 1
-            en.y = Math.max(24, en.y - 22)
+            en.y = Math.max(-36, en.y - 22)
             s.shake = 0.25
             s.popups.push({
               x: en.x,

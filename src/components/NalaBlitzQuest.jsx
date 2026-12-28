@@ -97,7 +97,10 @@ function NalaBlitzQuest({ city, onComplete, onReturnHub, lastRoundInfo }) {
     if (phase !== 'playing' && phase !== 'paused') return undefined
     function onKeyDown(e) {
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return
-      if (e.target?.closest?.('input, textarea, select, [contenteditable="true"], [role="dialog"]')) {
+      if (
+        document.querySelector('[role="dialog"]') ||
+        e.target?.closest?.('input, textarea, select, [contenteditable="true"]')
+      ) {
         return
       }
       const k = e.key.toLowerCase()

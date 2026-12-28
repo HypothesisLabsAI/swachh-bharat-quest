@@ -110,6 +110,16 @@ function TrafficPatrolGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
       pedCleared: false,
       hudTick: 0,
     }
+    setHud({
+      light: 'green',
+      timeLeft: ROUND_SECONDS,
+      score: 0,
+      challans: 0,
+      violations: 0,
+      progress: 0,
+      combo: 1,
+      toast: 'Hold DRIVE (or ↑) on GREEN! STOP on RED!',
+    })
     setResult(null)
     setPhase('playing')
   }
@@ -135,7 +145,10 @@ function TrafficPatrolGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
 
     function onKeyDown(e) {
       if (e.ctrlKey || e.metaKey || e.altKey) return
-      if (e.target?.closest?.('input, textarea, select, [contenteditable="true"], [role="dialog"]')) {
+      if (
+        document.querySelector('[role="dialog"]') ||
+        e.target?.closest?.('input, textarea, select, [contenteditable="true"]')
+      ) {
         return
       }
       const k = e.key.toLowerCase()

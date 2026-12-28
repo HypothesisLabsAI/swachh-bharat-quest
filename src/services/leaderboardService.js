@@ -5,8 +5,8 @@ import {
   runTransaction,
   serverTimestamp,
 } from 'firebase/firestore'
-import { db, isFirebaseConfigured } from './firebase'
-import { getLevelProgressFromXp, getStarterXpForScore } from '../engine/progressionEngine'
+import { db, isFirebaseConfigured } from './firebase.js'
+import { getLevelProgressFromXp, getStarterXpForScore } from '../engine/progressionEngine.js'
 
 const CITY_BOARD_PATH = ['leaderboards', 'national']
 const USER_BOARD_PATH = ['leaderboards', 'users']
