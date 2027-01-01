@@ -213,12 +213,46 @@ function drawCityMonument(ctx, cityId, mx, H, now) {
   }
 }
 
+function distToSegment(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1
+  const dy = y2 - y1
+  const lenSq = dx * dx + dy * dy
+  if (lenSq === 0) return Math.hypot(px - x1, py - y1)
+  const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq))
+  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy))
+}
+
 function drawLitterBugSprite(ctx, en, now) {
   const pulse = Math.sin(now * 0.015 + en.wobble)
   const flap = Math.sin(now * 0.02 + en.wobble) * 6
 
   ctx.save()
   ctx.translate(en.x, en.y)
+
+  if (en.kind === 'triple-orb') {
+    ctx.fillStyle = 'rgba(250, 204, 21, 0.35)'
+    ctx.beginPath()
+    ctx.arc(0, 0, en.radius + 7 + pulse * 3, 0, Math.PI * 2)
+    ctx.fill()
+
+    ctx.fillStyle = '#facc15'
+    ctx.strokeStyle = '#111827'
+    ctx.lineWidth = 3
+    ctx.beginPath()
+    ctx.arc(0, 0, en.radius - 2, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.stroke()
+
+    ctx.fillStyle = '#111827'
+    ctx.font = '900 18px system-ui'
+    ctx.textAlign = 'center'
+    ctx.fillText('⚡', 0, 5)
+    ctx.font = '900 9px system-ui'
+    ctx.fillStyle = '#fef08a'
+    ctx.fillText('TRIPLE', 0, -en.radius - 6)
+    ctx.restore()
+    return
+  }
 
   if (en.kind === 'plastic-boss') {
     // Glowing Polythene King Boss with Crown & 3-HP Bar!
@@ -397,6 +431,9 @@ function LandmarkDefenseGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
     blasted: 0,
     combo: 1,
     shake: 0,
+    hitstop: 0,
+    tripleTime: 0,
+    tripleOrbTimer: 6.5,
     aimAngle: -Math.PI / 2,
     turretRecoil: 0,
     bossSpawned: false,
@@ -418,6 +455,7 @@ function LandmarkDefenseGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
     score: 0,
     blasted: 0,
     combo: 1,
+    tripleTime: 0,
   })
   const [result, setResult] = useState(null)
 
@@ -431,6 +469,10 @@ function LandmarkDefenseGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
       blasted: 0,
       combo: 1,
       shake: 0,
+      hitstop: 0,
+      tripleTime: 0,
+      tripleComboGranted: false,
+      tripleOrbTimer: 6.5,
       aimAngle: -Math.PI / 2,
       turretRecoil: 0,
       bossSpawned: false,
@@ -448,6 +490,7 @@ function LandmarkDefenseGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
       score: 0,
       blasted: 0,
       combo: 1,
+      tripleTime: 0,
     })
     setResult(null)
     setPhase('playing')
@@ -491,6 +534,15 @@ function LandmarkDefenseGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
           e.preventDefault()
           togglePause()
         }
+        return
+      }
+      if (
+        stateRef.current.phase === 'finished' &&
+        (e.key === ' ' || e.key === 'Enter') &&
+        !e.target?.closest?.('button, a, [role="tab"]')
+      ) {
+        e.preventDefault()
+        startGame()
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -504,77 +556,147 @@ function LandmarkDefenseGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
 
       const sx = cv.width / 2
       const sy = cv.height - 96
-      s.aimAngle = Math.atan2(my - sy, mx - sx)
+      const baseAngle = Math.atan2(my - sy, mx - sx)
+      s.aimAngle = baseAngle
       s.turretRecoil = 1.0
 
+      const pushCapped = (arr, item, max) => {
+        if (arr.length >= max) arr.shift()
+        arr.push(item)
+      }
+
       playSplash()
-      s.shots.push({
-        sx,
-        sy,
-        tx: mx,
-        ty: my,
-        progress: 0,
-      })
-      s.splashes.push({ x: mx, y: my, r: 8, alpha: 1 })
+      const isTriple = s.tripleTime > 0
+      const fanAngles = isTriple ? [baseAngle, baseAngle - 0.24, baseAngle + 0.24] : [baseAngle]
+      const rayLen = Math.max(220, Math.hypot(mx - sx, my - sy))
+      const hitThisTap = new Set()
 
       let hitAny = false
-      for (let i = s.enemies.length - 1; i >= 0; i--) {
-        const en = s.enemies[i]
-        if (Math.hypot(mx - en.x, my - en.y) < en.radius + 20) {
-          hitAny = true
-          if (en.hp > 1) {
-            en.hp -= 1
-            en.y = Math.max(-36, en.y - 22)
-            s.shake = 0.25
-            s.popups.push({
-              x: en.x,
-              y: en.y - 18,
-              text: `ARMOR HIT! (${en.hp}/${en.maxHp})`,
-              color: '#c084fc',
-              life: 0.7,
-            })
-            playChallanStamp()
-          } else {
-            s.enemies.splice(i, 1)
-            const pts = en.points * s.combo
-            s.blasted += 1
-            s.score += pts
-            s.shake = en.kind === 'plastic-boss' ? 0.5 : 0.25
-            s.popups.push({
-              x: en.x,
-              y: en.y - 10,
-              text:
-                en.kind === 'plastic-boss'
-                  ? `👑 BOSS BUSTED! +${pts}`
-                  : `CHALLAN ₹500! +${pts}${s.combo > 1 ? ` (x${s.combo})` : ''}`,
-              color: '#fde047',
-              life: 0.9,
-            })
-            s.combo = Math.min(8, s.combo + 1)
-            const sparkCount = en.kind === 'plastic-boss' ? 20 : 10
-            for (let k = 0; k < sparkCount; k++) {
-              const ang = (k / sparkCount) * Math.PI * 2 + Math.random() * 0.4
-              const spd = 85 + Math.random() * 120
-              s.sparks.push({
+      for (const ang of fanAngles) {
+        const isCenter = ang === baseAngle
+        const tx = isCenter ? mx : sx + Math.cos(ang) * rayLen
+        const ty = isCenter ? my : sy + Math.sin(ang) * rayLen
+        pushCapped(s.shots, { sx, sy, tx, ty, progress: 0 }, 24)
+        pushCapped(s.splashes, { x: tx, y: ty, r: 8, alpha: 1 }, 24)
+
+        for (let i = s.enemies.length - 1; i >= 0; i--) {
+          const en = s.enemies[i]
+          if (hitThisTap.has(en)) continue
+          const directHit = Math.hypot(tx - en.x, ty - en.y) < en.radius + 22
+          const fanBeamHit = !isCenter && distToSegment(en.x, en.y, sx, sy, tx, ty) < en.radius + 20
+          if (directHit || fanBeamHit) {
+            hitAny = true
+            hitThisTap.add(en)
+            if (en.kind === 'triple-orb') {
+              s.enemies.splice(i, 1)
+              s.tripleTime = 5.0
+              s.score += 40
+              s.shake = Math.max(s.shake, 0.25)
+              pushCapped(s.popups, {
                 x: en.x,
-                y: en.y,
-                vx: Math.cos(ang) * spd,
-                vy: Math.sin(ang) * spd,
-                life: 0.5,
-                color: k % 2 === 0 ? '#facc15' : '#38bdf8',
-              })
+                y: en.y - 12,
+                text: '⚡ TRIPLE CHAPPAL 5s!',
+                color: '#facc15',
+                life: 1.0,
+                maxLife: 1.0,
+              }, 24)
+              for (let k = 0; k < 12; k++) {
+                const pa = (k / 12) * Math.PI * 2
+                pushCapped(s.sparks, {
+                  x: en.x,
+                  y: en.y,
+                  vx: Math.cos(pa) * 115,
+                  vy: Math.sin(pa) * 115,
+                  life: 0.45,
+                  color: '#facc15',
+                }, 120)
+              }
+              playSuccess(6)
+              break
             }
-            playChallanStamp()
-            playSuccess(s.combo)
+
+            if (en.hp > 1) {
+              en.hp -= 1
+              en.y = Math.max(-36, en.y - 22)
+              s.shake = 0.25
+              pushCapped(s.popups, {
+                x: en.x,
+                y: en.y - 18,
+                text: `ARMOR HIT! (${en.hp}/${en.maxHp})`,
+                color: '#c084fc',
+                life: 0.7,
+                maxLife: 0.7,
+              }, 24)
+              playChallanStamp()
+            } else {
+              s.enemies.splice(i, 1)
+              const pts = en.points * s.combo
+              s.blasted += 1
+              s.score += pts
+              if (en.kind === 'plastic-boss') {
+                s.hitstop = 0.045
+                s.shake = 0.55
+              } else {
+                s.shake = Math.max(s.shake, 0.25)
+              }
+              pushCapped(s.popups, {
+                x: en.x,
+                y: en.y - 10,
+                text:
+                  en.kind === 'plastic-boss'
+                    ? `👑 BOSS KO +${pts}!`
+                    : `+${pts}${s.combo > 1 ? ` (x${s.combo})` : ''}`,
+                color: '#fde047',
+                life: 0.9,
+                maxLife: 0.9,
+              }, 24)
+              const prevCombo = s.combo
+              s.combo = Math.min(8, s.combo + 1)
+              if (!s.tripleComboGranted && prevCombo < 5 && s.combo >= 5) {
+                s.tripleComboGranted = true
+                s.tripleTime = Math.max(s.tripleTime, 5.0)
+                pushCapped(s.popups, {
+                  x: sx,
+                  y: sy - 42,
+                  text: '⚡ TRIPLE SPREAD! (x5)',
+                  color: '#facc15',
+                  life: 1.0,
+                  maxLife: 1.0,
+                }, 24)
+              }
+              const sparkCount = en.kind === 'plastic-boss' ? 20 : 10
+              for (let k = 0; k < sparkCount; k++) {
+                const angK = (k / sparkCount) * Math.PI * 2 + Math.random() * 0.4
+                const spd = 85 + Math.random() * 120
+                pushCapped(s.sparks, {
+                  x: en.x,
+                  y: en.y,
+                  vx: Math.cos(angK) * spd,
+                  vy: Math.sin(angK) * spd,
+                  life: 0.5,
+                  color: k % 2 === 0 ? '#facc15' : '#38bdf8',
+                }, 120)
+              }
+              playChallanStamp()
+              playSuccess(s.combo)
+            }
+            break
           }
-          break
         }
       }
+
       if (!hitAny) {
         if (s.combo > 1) {
           s.combo = Math.max(1, s.combo - 2)
-          s.popups.push({ x: mx, y: my - 12, text: 'MISS!', color: '#fca5a5', life: 0.55 })
         }
+        pushCapped(s.popups, {
+          x: mx,
+          y: my - 12,
+          text: 'OOPS!',
+          color: '#fca5a5',
+          life: 0.55,
+          maxLife: 0.55,
+        }, 24)
       }
     }
 
@@ -591,118 +713,152 @@ function LandmarkDefenseGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
       const H = cv.height
 
       if (s.phase === 'playing') {
-        s.timeLeft = Math.max(0, s.timeLeft - dt)
-        if (s.shake > 0) s.shake = Math.max(0, s.shake - dt * 1.8)
-        if (s.turretRecoil > 0) s.turretRecoil = Math.max(0, s.turretRecoil - dt * 6)
+        if (s.hitstop > 0) {
+          s.hitstop = Math.max(0, s.hitstop - dt)
+        } else {
+          s.timeLeft = Math.max(0, s.timeLeft - dt)
+          if (s.tripleTime > 0) s.tripleTime = Math.max(0, s.tripleTime - dt)
+          if (s.shake > 0) s.shake = Math.max(0, s.shake - dt * 1.8)
+          if (s.turretRecoil > 0) s.turretRecoil = Math.max(0, s.turretRecoil - dt * 6)
 
-        // Mid-round Plastic King Boss wave!
-        if (!s.bossSpawned && s.timeLeft <= 13) {
-          s.bossSpawned = true
-          s.enemies.push({
-            kind: 'plastic-boss',
-            x: W / 2,
-            y: -36,
-            wobble: 0.5,
-            radius: 38,
-            speed: 30,
-            points: 250,
-            hp: 3,
-            maxHp: 3,
-          })
-          s.popups.push({
-            x: W / 2,
-            y: 66,
-            text: '👑 PLASTIC KING BOSS INCOMING!',
-            color: '#e879f9',
-            life: 1.4,
-          })
-        }
-
-        s.spawnTimer -= dt
-        if (s.spawnTimer <= 0) {
-          const pace = Math.max(0.55, 1.15 - (ROUND_SECONDS - s.timeLeft) * 0.022)
-          s.spawnTimer = pace
-          const types = [
-            { kind: 'polythene', radius: 25, speed: 58, points: 25, hp: 1, maxHp: 1 },
-            { kind: 'cup-bot', radius: 23, speed: 70, points: 35, hp: 1, maxHp: 1 },
-            { kind: 'litter-imp', radius: 26, speed: 82, points: 45, hp: 1, maxHp: 1 },
-          ]
-          const pick = types[Math.floor(Math.random() * types.length)]
-          s.enemies.push({
-            x: 68 + Math.random() * (W - 136),
-            y: -24,
-            wobble: Math.random() * 6,
-            ...pick,
-          })
-        }
-
-        // Update animated litter-bugs approaching the landmark!
-        for (let i = s.enemies.length - 1; i >= 0; i--) {
-          const en = s.enemies[i]
-          en.y += en.speed * dt
-          en.x += Math.sin(now * 0.004 + en.wobble) * (en.kind === 'plastic-boss' ? 42 : 28) * dt
-          en.x = Math.max(44, Math.min(W - 44, en.x))
-          if (en.y > H - 72) {
-            s.enemies.splice(i, 1)
-            s.shields = Math.max(0, s.shields - 1)
-            s.combo = 1
-            s.shake = 0.6
-            s.popups.push({ x: en.x, y: H - 90, text: '🛡️ HIT!', color: '#ef4444', life: 0.9 })
-            playFail()
+          // Spawn floating ⚡ TRIPLE powerup orb cleanly
+          s.tripleOrbTimer -= dt
+          if (s.tripleOrbTimer <= 0) {
+            s.tripleOrbTimer = 11.5
+            s.enemies.push({
+              kind: 'triple-orb',
+              x: 90 + Math.random() * (W - 180),
+              y: -26,
+              wobble: Math.random() * 6,
+              radius: 24,
+              speed: 54,
+              points: 40,
+              hp: 1,
+              maxHp: 1,
+            })
           }
-        }
 
-        for (let i = s.shots.length - 1; i >= 0; i--) {
-          s.shots[i].progress += dt * 7.5
-          if (s.shots[i].progress >= 1.15) s.shots.splice(i, 1)
-        }
-
-        for (let i = s.splashes.length - 1; i >= 0; i--) {
-          const sp = s.splashes[i]
-          sp.r += dt * 110
-          sp.alpha -= dt * 2.8
-          if (sp.alpha <= 0) s.splashes.splice(i, 1)
-        }
-
-        for (let i = s.sparks.length - 1; i >= 0; i--) {
-          const pk = s.sparks[i]
-          pk.x += pk.vx * dt
-          pk.y += pk.vy * dt
-          pk.life -= dt
-          if (pk.life <= 0) s.sparks.splice(i, 1)
-        }
-
-        for (let i = s.popups.length - 1; i >= 0; i--) {
-          const p = s.popups[i]
-          p.y -= dt * 34
-          p.life -= dt
-          if (p.life <= 0) s.popups.splice(i, 1)
-        }
-
-        if (s.timeLeft <= 0 || s.shields <= 0) {
-          s.phase = 'finished'
-          const won = s.shields > 0
-          const finalResult = {
-            won,
-            score: s.score,
-            blasted: s.blasted,
-            shieldsLeft: s.shields,
+          // Mid-round Plastic King Boss wave!
+          if (!s.bossSpawned && s.timeLeft <= 13) {
+            s.bossSpawned = true
+            s.enemies.push({
+              kind: 'plastic-boss',
+              x: W / 2,
+              y: -36,
+              wobble: 0.5,
+              radius: 38,
+              speed: 30,
+              points: 250,
+              hp: 3,
+              maxHp: 3,
+            })
+            s.popups.push({
+              x: W / 2,
+              y: 66,
+              text: '👑 PLASTIC KING BOSS INCOMING!',
+              color: '#e879f9',
+              life: 1.4,
+              maxLife: 1.4,
+            })
           }
-          setResult(finalResult)
-          setPhase('finished')
-          cbRef.current?.(city.id, finalResult)
-        }
 
-        s.hudTick += dt
-        if (s.hudTick > 0.08) {
-          s.hudTick = 0
-          setHud({
-            timeLeft: Math.ceil(s.timeLeft),
-            shields: s.shields,
-            score: s.score,
-            blasted: s.blasted,
-            combo: s.combo,
-          })
+          s.spawnTimer -= dt
+          if (s.spawnTimer <= 0) {
+            const pace = Math.max(0.55, 1.15 - (ROUND_SECONDS - s.timeLeft) * 0.022)
+            s.spawnTimer = pace
+            const types = [
+              { kind: 'polythene', radius: 25, speed: 58, points: 25, hp: 1, maxHp: 1 },
+              { kind: 'cup-bot', radius: 23, speed: 70, points: 35, hp: 1, maxHp: 1 },
+              { kind: 'litter-imp', radius: 26, speed: 82, points: 45, hp: 1, maxHp: 1 },
+            ]
+            const pick = types[Math.floor(Math.random() * types.length)]
+            s.enemies.push({
+              x: 68 + Math.random() * (W - 136),
+              y: -24,
+              wobble: Math.random() * 6,
+              ...pick,
+            })
+          }
+
+          // Update animated litter-bugs & orbs approaching the landmark!
+          for (let i = s.enemies.length - 1; i >= 0; i--) {
+            const en = s.enemies[i]
+            en.y += en.speed * dt
+            en.x += Math.sin(now * 0.004 + en.wobble) * (en.kind === 'plastic-boss' ? 42 : 28) * dt
+            en.x = Math.max(44, Math.min(W - 44, en.x))
+            if (en.y > H - 72) {
+              s.enemies.splice(i, 1)
+              if (en.kind !== 'triple-orb') {
+                s.shields = Math.max(0, s.shields - 1)
+                s.combo = 1
+                s.shake = 0.6
+                s.hitstop = 0.045
+                s.popups.push({
+                  x: en.x,
+                  y: H - 90,
+                  text: '🛡️ HIT!',
+                  color: '#ef4444',
+                  life: 0.9,
+                  maxLife: 0.9,
+                })
+                playFail()
+              }
+            }
+          }
+
+          for (let i = s.shots.length - 1; i >= 0; i--) {
+            s.shots[i].progress += dt * 7.5
+            if (s.shots[i].progress >= 1.15) s.shots.splice(i, 1)
+          }
+
+          for (let i = s.splashes.length - 1; i >= 0; i--) {
+            const sp = s.splashes[i]
+            sp.r += dt * 110
+            sp.alpha -= dt * 2.8
+            if (sp.alpha <= 0) s.splashes.splice(i, 1)
+          }
+
+          for (let i = s.sparks.length - 1; i >= 0; i--) {
+            const pk = s.sparks[i]
+            pk.x += pk.vx * dt
+            pk.y += pk.vy * dt
+            pk.life -= dt
+            if (pk.life <= 0) s.sparks.splice(i, 1)
+          }
+
+          for (let i = s.popups.length - 1; i >= 0; i--) {
+            const p = s.popups[i]
+            p.y -= dt * 34
+            p.life -= dt
+            if (p.life <= 0) s.popups.splice(i, 1)
+          }
+
+          if (s.timeLeft <= 0 || s.shields <= 0) {
+            s.phase = 'finished'
+            const won = s.shields > 0
+            const finalResult = {
+              won,
+              score: s.score,
+              blasted: s.blasted,
+              shieldsLeft: s.shields,
+            }
+            setResult(finalResult)
+            setPhase('finished')
+            cbRef.current?.(city.id, finalResult)
+          }
+
+          s.hudTick += dt
+          if (s.hudTick > 0.08) {
+            s.hudTick = 0
+            setHud({
+              timeLeft: Math.ceil(s.timeLeft),
+              shields: s.shields,
+              score: s.score,
+              blasted: s.blasted,
+              combo: s.combo,
+              tripleTime: s.tripleTime,
+            })
+          }
         }
       }
 
@@ -756,13 +912,25 @@ function LandmarkDefenseGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
       ctx.textAlign = 'center'
       ctx.fillText(city.landmark?.name || `${city.name} Landmark`, mx, H - 24)
 
-      // Rotating Defender Turret at (W/2, H-96)
+      // Rotating Defender Turret at (W/2, H-96) with golden Triple-Chappal aura!
       ctx.save()
       const kickDist = s.turretRecoil * 6
       ctx.translate(
         mx - Math.cos(s.aimAngle) * kickDist,
         H - 96 - Math.sin(s.aimAngle) * kickDist,
       )
+      if (s.tripleTime > 0) {
+        const auraR = 25 + Math.sin(now * 0.018) * 3
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.25)'
+        ctx.beginPath()
+        ctx.arc(0, 0, auraR, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.strokeStyle = '#facc15'
+        ctx.lineWidth = 3
+        ctx.beginPath()
+        ctx.arc(0, 0, auraR, 0, Math.PI * 2)
+        ctx.stroke()
+      }
       ctx.fillStyle = '#1f2937'
       ctx.beginPath()
       ctx.arc(0, 0, 17, 0, Math.PI * 2)
@@ -827,14 +995,19 @@ function LandmarkDefenseGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
       }
 
       for (const p of s.popups) {
+        const age = (p.maxLife || 0.9) - p.life
+        const popScale = age < 0.12 ? 1 + (0.12 - age) * 2.5 : 1
+        ctx.save()
+        ctx.translate(p.x, p.y)
+        ctx.scale(popScale, popScale)
         ctx.globalAlpha = Math.max(0, Math.min(1, p.life * 1.4))
-        ctx.font = '900 15px system-ui'
+        ctx.font = '900 16px system-ui'
         ctx.textAlign = 'center'
         ctx.fillStyle = '#111827'
-        ctx.fillText(p.text, p.x + 1.5, p.y + 1.5)
+        ctx.fillText(p.text, 1.5, 1.5)
         ctx.fillStyle = p.color
-        ctx.fillText(p.text, p.x, p.y)
-        ctx.globalAlpha = 1
+        ctx.fillText(p.text, 0, 0)
+        ctx.restore()
       }
 
       ctx.restore()
@@ -871,6 +1044,11 @@ function LandmarkDefenseGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
             <span className="rounded-lg border-2 border-ink bg-sky-300 px-2 py-0.5 text-ink sm:px-2.5 sm:py-1">
               Blasted: {hud.blasted}
             </span>
+            {hud.tripleTime > 0 && (
+              <span className="rounded-lg border-2 border-ink bg-amber-300 px-2 py-0.5 text-ink animate-pulse sm:px-2.5 sm:py-1">
+                ⚡ TRIPLE {hud.tripleTime.toFixed(1)}s
+              </span>
+            )}
           </div>
           <div className="pointer-events-auto flex items-center gap-1.5">
             <span className="rounded-lg border-2 border-ink bg-saffron px-2 py-0.5 text-ink sm:px-2.5 sm:py-1">
@@ -971,7 +1149,7 @@ function LandmarkDefenseGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
               onClick={startGame}
               className="-skew-x-6 cursor-pointer rounded-xl border-[3px] border-ink bg-sky-400 px-7 py-2.5 text-sm font-black uppercase text-ink shadow-[4px_4px_0_#111]"
             >
-              Play Again ↻
+              Play Again (Space) ↻
             </button>
             {onReturnHub && (
               <button

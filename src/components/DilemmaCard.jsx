@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { playChallanStamp, playFail, playSuccess } from '../services/soundEngine'
+import { getLocalDateKey } from '../engine/progressionEngine'
+import {
+  buildDailyEmojiGrid,
+  buildDailyShareText,
+  loadDailyTamashaResult,
+  pickDailyScenarios,
+  saveDailyTamashaResult,
+} from '../engine/dailyChallenge'
+import { playChallanStamp, playClick, playFail, playSuccess } from '../services/soundEngine'
 
 const CIVIC_SCENARIOS = [
   {
@@ -203,22 +211,41 @@ function buildShuffledDeck() {
 }
 
 // Hinglish Nukkad Natak Rapid-Fire Civic Show inside the Municipal & School Hub!
-function DilemmaCard({ city, onChoose, onReturnHub, lastRoundInfo }) {
+function DilemmaCard({ city, scope = 'guest', onChoose, onReturnHub, lastRoundInfo }) {
+  const todayKey = getLocalDateKey()
+  const [challengeMode, setChallengeMode] = useState('daily')
+  const [roundMode, setRoundMode] = useState('daily')
+  const [dailySaved, setDailySaved] = useState(() => loadDailyTamashaResult(scope, todayKey))
   const [phase, setPhase] = useState('intro')
-  const [deck, setDeck] = useState(() => buildShuffledDeck())
+  const [deck, setDeck] = useState(() => pickDailyScenarios(CIVIC_SCENARIOS, todayKey, 5))
   const [index, setIndex] = useState(0)
   const [score, setScore] = useState(0)
   const [correct, setCorrect] = useState(0)
+  const [roundResults, setRoundResults] = useState([])
   const [timeLeft, setTimeLeft] = useState(30)
   const [quip, setQuip] = useState(null)
+  const [copied, setCopied] = useState(false)
   const [isAdvancing, setIsAdvancing] = useState(false)
   const isAdvancingRef = useRef(false)
   const advanceTimerRef = useRef(null)
+  const copyTimerRef = useRef(null)
+  const roundResultsRef = useRef([])
+  const activeModeRef = useRef('daily')
+  const activeDateKeyRef = useRef(todayKey)
+  const timeLeftRef = useRef(30)
+  timeLeftRef.current = timeLeft
   const cbRef = useRef(onChoose)
   cbRef.current = onChoose
 
   useEffect(() => {
-    return () => clearTimeout(advanceTimerRef.current)
+    setDailySaved(loadDailyTamashaResult(scope, getLocalDateKey()))
+  }, [scope])
+
+  useEffect(() => {
+    return () => {
+      clearTimeout(advanceTimerRef.current)
+      clearTimeout(copyTimerRef.current)
+    }
   }, [])
 
   useEffect(() => {
@@ -232,29 +259,83 @@ function DilemmaCard({ city, onChoose, onReturnHub, lastRoundInfo }) {
 
   useEffect(() => {
     if (phase === 'playing' && timeLeft === 0 && !isAdvancingRef.current) {
-      finish(correct, score)
+      finish(correct, score, roundResultsRef.current)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timeLeft, phase])
 
-  function start() {
+  useEffect(() => {
+    if (phase !== 'done') return undefined
+    function onDoneKeyDown(e) {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return
+      if (
+        document.querySelector('[role="dialog"]') ||
+        e.target?.closest?.('input, textarea, select, [contenteditable="true"], button, a, [role="tab"]')
+      ) {
+        return
+      }
+      if (e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault()
+        start('practice')
+      }
+    }
+    window.addEventListener('keydown', onDoneKeyDown)
+    return () => window.removeEventListener('keydown', onDoneKeyDown)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, scope])
+
+  function start(modeOverride = null) {
     clearTimeout(advanceTimerRef.current)
+    const activeKey = getLocalDateKey()
+    const savedNow = loadDailyTamashaResult(scope, activeKey)
+    const requestedMode = modeOverride || challengeMode
+    const nextMode = requestedMode === 'daily' && savedNow ? 'practice' : requestedMode
+
     playChallanStamp()
-    setDeck(buildShuffledDeck())
+    activeDateKeyRef.current = activeKey
+    activeModeRef.current = nextMode
+    setRoundMode(nextMode)
+    setChallengeMode(nextMode)
+    setDeck(
+      nextMode === 'daily'
+        ? pickDailyScenarios(CIVIC_SCENARIOS, activeKey, 5)
+        : buildShuffledDeck(),
+    )
     setIndex(0)
     setScore(0)
     setCorrect(0)
+    roundResultsRef.current = []
+    setRoundResults([])
     setTimeLeft(30)
     setQuip(null)
+    setCopied(false)
     isAdvancingRef.current = false
     setIsAdvancing(false)
     setPhase('playing')
   }
 
-  function finish(finalCorrect, finalScore) {
+  function finish(finalCorrect, finalScore, rawResults = roundResultsRef.current) {
     clearTimeout(advanceTimerRef.current)
     isAdvancingRef.current = false
     setIsAdvancing(false)
+
+    const padded = [...rawResults]
+    while (padded.length < deck.length) {
+      padded.push(false)
+    }
+    setRoundResults(padded)
+
+    if (activeModeRef.current === 'daily') {
+      const activeKey = activeDateKeyRef.current || getLocalDateKey()
+      const saved = saveDailyTamashaResult(scope, activeKey, {
+        results: padded,
+        score: finalScore,
+        correct: finalCorrect,
+        total: deck.length,
+      })
+      if (saved) setDailySaved(saved)
+    }
+
     setPhase('done')
     cbRef.current?.(city.id, {
       correctCount: finalCorrect,
@@ -267,6 +348,10 @@ function DilemmaCard({ city, onChoose, onReturnHub, lastRoundInfo }) {
     if (isAdvancingRef.current) return
     const nextCorrect = isOk ? correct + 1 : correct
     const nextScore = isOk ? score + 100 : score
+    const nextResults = [...roundResultsRef.current, Boolean(isOk)]
+    roundResultsRef.current = nextResults
+    setRoundResults(nextResults)
+
     if (isOk) {
       playSuccess(nextCorrect)
       setQuip({ ok: true, text: scenario.goodQuip })
@@ -284,15 +369,53 @@ function DilemmaCard({ city, onChoose, onReturnHub, lastRoundInfo }) {
     advanceTimerRef.current = setTimeout(() => {
       isAdvancingRef.current = false
       setIsAdvancing(false)
-      if (index + 1 >= deck.length) {
-        finish(nextCorrect, nextScore)
+      if (index + 1 >= deck.length || timeLeftRef.current === 0) {
+        finish(nextCorrect, nextScore, nextResults)
       } else {
         setIndex((i) => i + 1)
       }
     }, 850)
   }
 
+  function getShareString(resultsList) {
+    const origin = typeof window !== 'undefined' ? window.location.origin : ''
+    if (roundMode !== 'daily') {
+      const right = resultsList.filter(Boolean).length
+      const grid = buildDailyEmojiGrid(resultsList)
+      return [
+        `Swachh Tamasha Practice · ${city.name} ${right}/${resultsList.length || 5}`,
+        grid,
+        `Play today's seed: ${origin}`,
+      ]
+        .filter(Boolean)
+        .join('\n')
+    }
+    return buildDailyShareText({
+      dateKey: activeDateKeyRef.current || getLocalDateKey(),
+      cityName: city.name,
+      results: resultsList,
+      origin,
+    })
+  }
+
+  function handleCopyGrid(resultsList) {
+    const shareText = getShareString(resultsList)
+    playClick()
+    if (!navigator.clipboard?.writeText) return
+    navigator.clipboard
+      .writeText(shareText)
+      .then(() => {
+        setCopied(true)
+        clearTimeout(copyTimerRef.current)
+        copyTimerRef.current = setTimeout(() => setCopied(false), 1800)
+      })
+      .catch(() => {})
+  }
+
   const current = deck[index]
+  const doneResults =
+    roundResults.length > 0 ? roundResults : dailySaved?.results || []
+  const doneGrid = buildDailyEmojiGrid(doneResults)
 
   return (
     <div className="flex min-h-[380px] flex-col justify-center bg-gradient-to-br from-emerald-50 via-cream to-amber-50 p-5 sm:p-6">
@@ -304,18 +427,86 @@ function DilemmaCard({ city, onChoose, onReturnHub, lastRoundInfo }) {
           <h3 className="mt-3 text-3xl font-black text-emerald-india">
             Swachh Tamasha 🎤
           </h3>
-          <p className="mt-2 text-sm font-semibold text-ink/80">
-            Outsmart <strong>5 classic desi mohalla excuses</strong> on stage in{' '}
-            <strong>30 seconds</strong>! Pick the real Swachh Survekshan fix over
-            mohalla jugaad to level up <strong>{city.name}</strong>!
-          </p>
-          <button
-            type="button"
-            onClick={start}
-            className="mt-6 -skew-x-6 cursor-pointer rounded-xl border-[3px] border-ink bg-emerald-500 px-8 py-3 text-base font-black uppercase text-white shadow-[5px_5px_0_#111] hover:scale-105"
-          >
-            Start Nukkad Show →
-          </button>
+
+          <div className="mt-3 inline-flex rounded-xl border-2 border-ink bg-white p-1 text-xs font-black shadow-[2px_2px_0_#111]">
+            <button
+              type="button"
+              onClick={() => {
+                playClick()
+                setChallengeMode('daily')
+              }}
+              className={`cursor-pointer rounded-lg px-3 py-1.5 transition-colors ${
+                challengeMode === 'daily' ? 'bg-saffron text-ink' : 'text-ink/70 hover:bg-cream'
+              }`}
+            >
+              📅 Aaj Ka Tamasha {dailySaved ? '✓' : ''}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                playClick()
+                setChallengeMode('practice')
+              }}
+              className={`cursor-pointer rounded-lg px-3 py-1.5 transition-colors ${
+                challengeMode === 'practice' ? 'bg-emerald-500 text-white' : 'text-ink/70 hover:bg-cream'
+              }`}
+            >
+              🎲 Practice Random Mix
+            </button>
+          </div>
+
+          {challengeMode === 'daily' && dailySaved ? (
+            <div className="mt-4 rounded-2xl border-[3px] border-ink bg-white p-4 shadow-[4px_4px_0_#1F2A24]">
+              <p className="text-[11px] font-black uppercase tracking-wide text-emerald-india">
+                📅 Today’s Daily Seed Complete · {dailySaved.correct}/{dailySaved.total} Right
+              </p>
+              <p
+                className="mt-2 select-all text-2xl tracking-widest"
+                aria-label={`Daily result grid ${buildDailyEmojiGrid(dailySaved.results)}`}
+              >
+                {buildDailyEmojiGrid(dailySaved.results)}
+              </p>
+              <div className="mt-3 flex flex-wrap justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleCopyGrid(dailySaved.results)}
+                  className="cursor-pointer rounded-lg border-2 border-ink bg-saffron px-3 py-1.5 text-xs font-black text-ink shadow-[2px_2px_0_#111]"
+                >
+                  {copied ? 'Copied! ✓' : '📋 Copy Grid'}
+                </button>
+                <a
+                  href={`https://wa.me/?text=${encodeURIComponent(getShareString(dailySaved.results))}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-lg border-2 border-ink bg-emerald-500 px-3 py-1.5 text-xs font-black text-white shadow-[2px_2px_0_#111]"
+                >
+                  WhatsApp Grid
+                </a>
+              </div>
+              <button
+                type="button"
+                onClick={() => start('practice')}
+                className="mt-4 -skew-x-6 cursor-pointer rounded-xl border-[3px] border-ink bg-emerald-500 px-6 py-2.5 text-sm font-black uppercase text-white shadow-[4px_4px_0_#111] hover:scale-105"
+              >
+                Play Endless Practice Mix 🎲 →
+              </button>
+            </div>
+          ) : (
+            <>
+              <p className="mt-3 text-sm font-semibold text-ink/80">
+                {challengeMode === 'daily'
+                  ? `Play today’s exact ${todayKey} 5-scene seed shared across India & unlock your spoiler-free 🟩🟥 grid!`
+                  : `Outsmart 5 random desi mohalla excuses on stage in 30 seconds to level up ${city.name}!`}
+              </p>
+              <button
+                type="button"
+                onClick={() => start(challengeMode)}
+                className="mt-5 -skew-x-6 cursor-pointer rounded-xl border-[3px] border-ink bg-emerald-500 px-8 py-3 text-base font-black uppercase text-white shadow-[5px_5px_0_#111] hover:scale-105"
+              >
+                {challengeMode === 'daily' ? 'Start Aaj Ka Tamasha →' : 'Start Practice Mix →'}
+              </button>
+            </>
+          )}
         </div>
       )}
 
@@ -366,13 +557,44 @@ function DilemmaCard({ city, onChoose, onReturnHub, lastRoundInfo }) {
       {phase === 'done' && (
         <div className="mx-auto max-w-md text-center">
           <span className="inline-block -skew-x-6 rounded-lg border-2 border-ink bg-saffron px-4 py-1 text-xs font-black uppercase text-ink">
-            {correct > 0 ? 'Nukkad Show Complete!' : '0 Right Answers — Try Again!'}
+            {roundMode === 'daily'
+              ? `📅 Aaj Ka Tamasha · ${activeDateKeyRef.current || todayKey}`
+              : correct > 0
+                ? 'Nukkad Show Complete!'
+                : '0 Right Answers — Try Again!'}
           </span>
           <h3 className="mt-3 text-3xl font-black text-emerald-india">
             {correct}/{deck.length} Right · {score} pts!
           </h3>
+          {doneGrid && (
+            <div className="mt-3 rounded-2xl border-2 border-ink bg-white px-4 py-3 shadow-[3px_3px_0_#1F2A24]">
+              <p
+                className="select-all text-2xl tracking-widest"
+                aria-label={`Result grid ${doneGrid}`}
+              >
+                {doneGrid}
+              </p>
+              <div className="mt-2.5 flex flex-wrap justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleCopyGrid(doneResults)}
+                  className="cursor-pointer rounded-lg border-2 border-ink bg-saffron px-3 py-1 text-xs font-black text-ink shadow-[2px_2px_0_#111]"
+                >
+                  {copied ? 'Copied! ✓' : '📋 Copy Grid'}
+                </button>
+                <a
+                  href={`https://wa.me/?text=${encodeURIComponent(getShareString(doneResults))}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-lg border-2 border-ink bg-emerald-500 px-3 py-1 text-xs font-black text-white shadow-[2px_2px_0_#111]"
+                >
+                  WhatsApp Grid
+                </a>
+              </div>
+            </div>
+          )}
           {quip && (
-            <p className="mt-1.5 text-xs font-black text-ink/75">🎤 {quip.text}</p>
+            <p className="mt-2 text-xs font-black text-ink/75">🎤 {quip.text}</p>
           )}
           <p className="mt-1.5 text-sm font-semibold text-ink/80">
             {correct === 0
@@ -385,10 +607,10 @@ function DilemmaCard({ city, onChoose, onReturnHub, lastRoundInfo }) {
           <div className="mt-5 flex flex-wrap justify-center gap-2.5">
             <button
               type="button"
-              onClick={start}
+              onClick={() => start('practice')}
               className="-skew-x-6 cursor-pointer rounded-xl border-[3px] border-ink bg-emerald-500 px-7 py-2.5 text-sm font-black uppercase text-white shadow-[4px_4px_0_#111]"
             >
-              Play Again ↻
+              {roundMode === 'daily' ? 'Practice Mix ↻' : 'Play Again ↻'}
             </button>
             {onReturnHub && (
               <button
@@ -400,6 +622,9 @@ function DilemmaCard({ city, onChoose, onReturnHub, lastRoundInfo }) {
               </button>
             )}
           </div>
+          <p className="mt-2 text-[10px] font-bold text-ink/60">
+            Tip: Press <kbd className="rounded border border-ink/30 bg-white px-1">Space</kbd> / <kbd className="rounded border border-ink/30 bg-white px-1">Enter</kbd> for instant Practice Mix!
+          </p>
         </div>
       )}
     </div>

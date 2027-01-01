@@ -217,7 +217,7 @@ function KachraGaadiQuest({ city, onComplete, onMiss, onReturnHub, lastRoundInfo
   }
 
   useEffect(() => {
-    if (phase !== 'playing' && phase !== 'paused') return undefined
+    if (phase !== 'playing' && phase !== 'paused' && phase !== 'done') return undefined
 
     function onKeyDown(e) {
       if (e.ctrlKey || e.metaKey || e.altKey) return
@@ -230,8 +230,19 @@ function KachraGaadiQuest({ city, onComplete, onMiss, onReturnHub, lastRoundInfo
       if (e.repeat) return
       const k = e.key.toLowerCase()
       if (k === 'p' || e.key === 'Escape') {
+        if (stateRef.current.phase === 'playing' || stateRef.current.phase === 'paused') {
+          e.preventDefault()
+          togglePause()
+        }
+        return
+      }
+      if (
+        stateRef.current.phase === 'done' &&
+        (e.key === ' ' || e.key === 'Enter') &&
+        !e.target?.closest?.('button, a, [role="tab"]')
+      ) {
         e.preventDefault()
-        togglePause()
+        startRound()
         return
       }
       if (stateRef.current.phase !== 'playing') return
@@ -537,7 +548,7 @@ function KachraGaadiQuest({ city, onComplete, onMiss, onReturnHub, lastRoundInfo
               onClick={startRound}
               className="-skew-x-6 cursor-pointer rounded-xl border-[3px] border-ink bg-emerald-500 px-7 py-2.5 text-sm font-black uppercase text-white shadow-[4px_4px_0_#111] hover:scale-105"
             >
-              Play Again ↻
+              Play Again (Space) ↻
             </button>
             {onReturnHub && (
               <button

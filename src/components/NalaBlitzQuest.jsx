@@ -94,7 +94,7 @@ function NalaBlitzQuest({ city, onComplete, onReturnHub, lastRoundInfo }) {
   }
 
   useEffect(() => {
-    if (phase !== 'playing' && phase !== 'paused') return undefined
+    if (phase !== 'playing' && phase !== 'paused' && phase !== 'done') return undefined
     function onKeyDown(e) {
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return
       if (
@@ -105,8 +105,19 @@ function NalaBlitzQuest({ city, onComplete, onReturnHub, lastRoundInfo }) {
       }
       const k = e.key.toLowerCase()
       if (k === 'p' || e.key === 'Escape') {
+        if (stateRef.current.phase === 'playing' || stateRef.current.phase === 'paused') {
+          e.preventDefault()
+          togglePause()
+        }
+        return
+      }
+      if (
+        stateRef.current.phase === 'done' &&
+        (e.key === ' ' || e.key === 'Enter') &&
+        !e.target?.closest?.('button, a, [role="tab"]')
+      ) {
         e.preventDefault()
-        togglePause()
+        startBlitz()
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -382,7 +393,7 @@ function NalaBlitzQuest({ city, onComplete, onReturnHub, lastRoundInfo }) {
               onClick={startBlitz}
               className="-skew-x-6 cursor-pointer rounded-xl border-[3px] border-ink bg-sky-400 px-7 py-2.5 text-sm font-black uppercase text-ink shadow-[4px_4px_0_#111] hover:scale-105"
             >
-              Blitz Again ↻
+              Blitz Again (Space) ↻
             </button>
             {onReturnHub && (
               <button

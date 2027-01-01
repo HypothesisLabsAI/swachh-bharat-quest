@@ -181,7 +181,7 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
     scene.fog = fog
 
     const camera = new THREE.PerspectiveCamera(
-      62,
+      60,
       (mount.clientWidth || 640) / (mount.clientHeight || 420),
       0.5,
       360,
@@ -253,6 +253,7 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
           baseSpeed: isCow ? 0 : 12 + Math.random() * 8,
           clearedByHorn: false,
           hit: false,
+          nearMissed: false,
         })
       }
 
@@ -324,6 +325,8 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
       sim.countdown = 3.0
       sim.lastBeat = 4
       sim.elapsed = 0
+      camera.fov = 60
+      camera.updateProjectionMatrix()
       playerRig.group.position.set(0, 0, 0)
       playerRig.group.rotation.set(0, 0, 0)
       rival.position.set(sim.rivalX, 0, sim.rivalZ)
@@ -350,11 +353,21 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
           return
         }
       }
-      if (
-        k === 'r' &&
-        !e.repeat &&
-        (curPhase === 'racing' || curPhase === 'paused' || curPhase === 'finished')
-      ) {
+      if (curPhase === 'finished' && !e.repeat) {
+        if (k === 'r') {
+          startRace()
+          return
+        }
+        if (
+          (k === ' ' || e.key === 'Enter') &&
+          !e.target?.closest?.('button, a, [role="tab"]')
+        ) {
+          e.preventDefault()
+          startRace()
+          return
+        }
+      }
+      if (k === 'r' && !e.repeat && (curPhase === 'racing' || curPhase === 'paused')) {
         startRace()
         return
       }
@@ -597,6 +610,7 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
             sim.rivalStun = 2.4
             sim.challans += 1
             sim.score += 150
+            sim.shake = Math.max(sim.shake, 0.32)
             playSuccess(sim.combo + 2)
             showToast('₹500 E-CHALLAN HIT! Rival Spinning! +150', 'good')
             hitSomething = true
@@ -608,6 +622,7 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
                   obs.mesh.visible = false
                   sim.challans += 1
                   sim.score += 60
+                  sim.shake = Math.max(sim.shake, 0.25)
                   playSuccess(sim.combo)
                   showToast('Auto Cleared! ₹200 Challan! +60', 'good')
                   hitSomething = true
@@ -683,11 +698,20 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
               obs.kind === 'cow' ? 'MOO! Honk (H) next time! -Speed' : 'CRASH! Auto Bumper Hit! -Speed',
               'bad',
             )
+          } else if (!obs.hit && !obs.clearedByHorn && !obs.nearMissed && sim.speed >= 30) {
+            const dx = Math.abs(sim.px - obs.x)
+            const dz = obs.z - sim.pz
+            if (dx >= 2.25 && dx < 3.55 && dz > 0 && dz < 3.1) {
+              obs.nearMissed = true
+              sim.score += 40
+              playDriftWhoosh()
+              showToast('⚡ +40 NEAR MISS!', 'horn')
+            }
           }
         }
 
-        // Smooth dynamic chase camera with Chai FOV boost + shake (no unnecessary matrix updates!)
-        const targetFov = sim.chaiTime > 0 ? 74 : 62 + (sim.speed / 64) * 5
+        // Smooth dynamic chase camera with Chai FOV surge (60 -> 73) + micro-shake!
+        const targetFov = sim.chaiTime > 0 ? 73 : 60 + Math.min(5, (sim.speed / 44) * 5)
         if (Math.abs(camera.fov - targetFov) > 0.05) {
           camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, 0.1)
           camera.updateProjectionMatrix()
@@ -1011,7 +1035,7 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
               onClick={startRace}
               className="-skew-x-6 cursor-pointer rounded-xl border-[3px] border-ink bg-emerald-500 px-7 py-2.5 text-base font-black uppercase text-white shadow-[5px_5px_0_#111] hover:scale-105"
             >
-              Race Again (R) ↻
+              Race Again (R / Space) ↻
             </button>
             {onReturnHub && (
               <button

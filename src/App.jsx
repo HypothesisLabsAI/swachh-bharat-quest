@@ -1286,6 +1286,7 @@ function App() {
                 {!isVisitingOtherCity && activeGame === 'dilemma' && (
                   <DilemmaCard
                     city={selectedCity}
+                    scope={ownerScope}
                     onChoose={handleCivicComplete}
                     onReturnHub={() => handleSelectGameTab('hub')}
                     lastRoundInfo={lastRoundInfo}

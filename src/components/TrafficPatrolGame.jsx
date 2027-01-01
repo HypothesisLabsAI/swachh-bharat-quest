@@ -159,6 +159,16 @@ function TrafficPatrolGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
           return
         }
       }
+      if (
+        stateRef.current.phase === 'finished' &&
+        !e.repeat &&
+        (e.key === ' ' || e.key === 'Enter') &&
+        !e.target?.closest?.('button, a, [role="tab"]')
+      ) {
+        e.preventDefault()
+        startGame()
+        return
+      }
       if (stateRef.current.phase !== 'playing') return
       if (e.key === 'ArrowUp' || k === 'w') {
         e.preventDefault()
@@ -681,7 +691,7 @@ function TrafficPatrolGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
               onClick={startGame}
               className="-skew-x-6 cursor-pointer rounded-xl border-[3px] border-ink bg-emerald-500 px-7 py-2.5 text-sm font-black uppercase text-white shadow-[4px_4px_0_#111]"
             >
-              Play Again ↻
+              Play Again (Space) ↻
             </button>
             {onReturnHub && (
               <button
