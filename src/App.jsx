@@ -168,30 +168,6 @@ function App() {
   const tabListRef = useRef(null)
   const [canScrollTabsRight, setCanScrollTabsRight] = useState(false)
 
-  useEffect(() => {
-    const list = tabListRef.current
-    if (!list) return undefined
-    const updateScrollCue = () => {
-      setCanScrollTabsRight(list.scrollLeft + list.clientWidth < list.scrollWidth - 4)
-    }
-    const activeTab = list.querySelector('[aria-selected="true"]')
-    if (activeTab) {
-      const listRect = list.getBoundingClientRect()
-      const tabRect = activeTab.getBoundingClientRect()
-      const delta = tabRect.left - listRect.left - (listRect.width - tabRect.width) / 2
-      list.scrollTo({ left: Math.max(0, list.scrollLeft + delta), behavior: 'smooth' })
-    }
-    updateScrollCue()
-    const cueTimer = setTimeout(updateScrollCue, 280)
-    list.addEventListener('scroll', updateScrollCue, { passive: true })
-    window.addEventListener('resize', updateScrollCue)
-    return () => {
-      clearTimeout(cueTimer)
-      list.removeEventListener('scroll', updateScrollCue)
-      window.removeEventListener('resize', updateScrollCue)
-    }
-  }, [activeGame, selectedCityId, isVisitingOtherCity, activeHurdleZoneIds.size])
-
   const [soundEnabled, setSoundEnabled] = useState(() => isSoundEnabled())
   const [streak, setStreak] = useState(0)
   const [missionCounter, setMissionCounter] = useState(0)
@@ -1111,6 +1087,31 @@ function App() {
   const activeHurdleZoneIds = new Set(
     (selectedCity?.activeHurdles || []).map((h) => h.zoneId),
   )
+  const activeHurdleCount = activeHurdleZoneIds.size
+
+  useEffect(() => {
+    const list = tabListRef.current
+    if (!list) return undefined
+    const updateScrollCue = () => {
+      setCanScrollTabsRight(list.scrollLeft + list.clientWidth < list.scrollWidth - 4)
+    }
+    const activeTab = list.querySelector('[aria-selected="true"]')
+    if (activeTab) {
+      const listRect = list.getBoundingClientRect()
+      const tabRect = activeTab.getBoundingClientRect()
+      const delta = tabRect.left - listRect.left - (listRect.width - tabRect.width) / 2
+      list.scrollTo({ left: Math.max(0, list.scrollLeft + delta), behavior: 'smooth' })
+    }
+    updateScrollCue()
+    const cueTimer = setTimeout(updateScrollCue, 280)
+    list.addEventListener('scroll', updateScrollCue, { passive: true })
+    window.addEventListener('resize', updateScrollCue)
+    return () => {
+      clearTimeout(cueTimer)
+      list.removeEventListener('scroll', updateScrollCue)
+      window.removeEventListener('resize', updateScrollCue)
+    }
+  }, [activeGame, selectedCityId, isVisitingOtherCity, activeHurdleCount])
 
   return (
     <div className="min-h-screen bg-cream flex flex-col">
