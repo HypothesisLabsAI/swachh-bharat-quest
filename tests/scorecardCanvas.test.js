@@ -79,3 +79,19 @@ test('buildScorecardModel computes #1 lead, challenger gap, and 0-pt tie lines',
   })
   assert.equal(tiedModel.rivalryLine, 'Tied with #1 Jaipur — 1 win overtakes!')
 })
+
+test('buildScorecardModel derives Daily Streak badge tiers cleanly', () => {
+  assert.equal(buildScorecardModel({ city: { id: 'jaipur' }, streakDays: 0 }).streakBadge, '')
+  assert.equal(
+    buildScorecardModel({ city: { id: 'jaipur' }, streakDays: 1 }).streakBadge,
+    '🔥 1d ACTIVE STREAK',
+  )
+  assert.equal(
+    buildScorecardModel({ city: { id: 'jaipur' }, streakDays: 4 }).streakBadge,
+    '🔥 4d STREAK CHAMPION',
+  )
+  assert.equal(
+    buildScorecardModel({ city: { id: 'jaipur' }, streakDays: 10 }).streakBadge,
+    '🔥 10d STREAK LEGEND',
+  )
+})

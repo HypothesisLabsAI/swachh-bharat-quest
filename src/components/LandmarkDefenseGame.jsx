@@ -1066,6 +1066,13 @@ function LandmarkDefenseGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
         </div>
       )}
 
+      {/* First-3s Non-Blocking Aim/Fire Hint (clears monument title & turret on mobile) */}
+      {phase === 'playing' && hud.timeLeft > ROUND_SECONDS - 3 && (
+        <div className="pointer-events-none absolute top-11 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border-2 border-ink bg-saffron/95 px-3 py-1 text-[10px] font-black uppercase text-ink shadow-[2px_2px_0_#111] animate-pulse sm:top-12 sm:text-xs">
+          Tap / Click Anywhere to Fire 🩴
+        </div>
+      )}
+
       {phase === 'paused' && (
         <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-slate-950/75 px-4 text-center backdrop-blur-xs">
           <span className="-skew-x-6 rounded-lg border-2 border-ink bg-amber-300 px-4 py-1 text-xs font-black uppercase text-ink">

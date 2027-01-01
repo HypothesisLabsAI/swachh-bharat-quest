@@ -1097,8 +1097,14 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
         </div>
       )}
 
-      {/* Bottom-Left Desktop Keycaps (stay crisp inside viewport) */}
-      <div className="pointer-events-none absolute bottom-3 left-3 z-20 hidden flex-wrap gap-1.5 text-[10px] font-black md:flex">
+      {/* Bottom-Left Desktop Keycaps — pulse briefly in first 3.8s of racing ("Show, Don't Tell") */}
+      <div
+        className={`pointer-events-none absolute bottom-3 left-3 z-20 hidden flex-wrap gap-1.5 rounded-lg text-[10px] font-black transition-all md:flex ${
+          phase === 'racing' && hud.elapsed < 3.8
+            ? 'animate-pulse bg-slate-950/60 p-1 ring-2 ring-saffron'
+            : ''
+        }`}
+      >
         {[
           ['A/D', 'Steer'],
           ['W/S', 'Speed'],

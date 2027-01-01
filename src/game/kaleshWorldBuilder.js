@@ -499,6 +499,128 @@ export function buildRaceWorld(scene, city, theme) {
   bulbInst.computeBoundingSphere()
   scene.add(trunkInst, crownInst, poleInst, bulbInst)
 
+  // City-specific signature roadside props (grounded lightweight InstancedMesh passes!)
+  const style = theme.propStyle || 'gold-pylon'
+  if (style === 'diya' || style === 'lantern' || style === 'wave-beacon' || style === 'gold-pylon' || style === 'wada-flag') {
+    const propCount = (Math.floor((-40 - (-RACE_LENGTH_METERS - 40)) / 36) + 1) * 2
+    const propGeo =
+      style === 'diya'
+        ? new THREE.ConeGeometry(0.38, 0.55, 8)
+        : style === 'lantern'
+          ? new THREE.OctahedronGeometry(0.55, 0)
+          : style === 'wada-flag'
+            ? new THREE.BoxGeometry(1.1, 0.72, 0.12)
+            : new THREE.CylinderGeometry(0.22, 0.42, style === 'gold-pylon' ? 1.8 : 1.4, 6)
+    const propColor =
+      style === 'diya'
+        ? 0xf59e0b
+        : style === 'lantern'
+          ? 0x2dd4bf
+          : style === 'wave-beacon'
+            ? 0x38bdf8
+            : style === 'wada-flag'
+              ? 0xea580c
+              : 0xfacc15
+    const propMat = new THREE.MeshStandardMaterial({
+      color: propColor,
+      emissive: propColor,
+      emissiveIntensity: style === 'wada-flag' ? 0.3 : 1.2,
+      roughness: 0.35,
+    })
+    const cityPropInst = new THREE.InstancedMesh(propGeo, propMat, propCount)
+    const needsPole = style === 'lantern' || style === 'wada-flag'
+    const poleHeight = style === 'wada-flag' ? 4.95 : 2.85
+    const propPoleInst = needsPole
+      ? new THREE.InstancedMesh(
+          new THREE.CylinderGeometry(0.08, 0.11, poleHeight, 6),
+          new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.75 }),
+          propCount,
+        )
+      : null
+
+    let cIdx = 0
+    for (let z = -40; z > -RACE_LENGTH_METERS - 40 && cIdx < propCount; z -= 36) {
+      for (const side of [-1, 1]) {
+        if (cIdx >= propCount) break
+        const y =
+          style === 'diya'
+            ? 0.345 + 0.275 // flush on curb top
+            : style === 'lantern'
+              ? 2.8
+              : style === 'wada-flag'
+                ? 4.6
+                : style === 'gold-pylon'
+                  ? 0.85 // height 1.8 flush on ground y = -0.05
+                  : 0.65 // height 1.4 flush on ground y = -0.05
+        const xOff = style === 'diya' ? ROAD_WIDTH / 2 + 0.4 : ROAD_WIDTH / 2 + 1.8
+        dummy.scale.set(1, 1, 1)
+        dummy.position.set(side * xOff, y, z)
+        dummy.updateMatrix()
+        cityPropInst.setMatrixAt(cIdx, dummy.matrix)
+
+        if (propPoleInst) {
+          const poleX = style === 'wada-flag' ? side * (xOff - 0.5) : side * xOff
+          dummy.position.set(poleX, poleHeight / 2 - 0.05, z)
+          dummy.updateMatrix()
+          propPoleInst.setMatrixAt(cIdx, dummy.matrix)
+        }
+        cIdx += 1
+      }
+    }
+    cityPropInst.count = cIdx
+    cityPropInst.instanceMatrix.needsUpdate = true
+    cityPropInst.computeBoundingSphere()
+    scene.add(cityPropInst)
+    if (propPoleInst) {
+      propPoleInst.count = cIdx
+      propPoleInst.instanceMatrix.needsUpdate = true
+      propPoleInst.computeBoundingSphere()
+      scene.add(propPoleInst)
+    }
+  } else if (style === 'tech-arch' || style === 'jharokha' || style === 'tram-wire') {
+    const archZs = []
+    for (let z = -190; z > -RACE_LENGTH_METERS + 90; z -= 180) archZs.push(z)
+    if (archZs.length > 0) {
+      const archY = style === 'tram-wire' ? 9.4 : 8.8
+      const archGeo =
+        style === 'tram-wire'
+          ? new THREE.BoxGeometry(ROAD_WIDTH + 3.2, 0.28, 0.28)
+          : new THREE.BoxGeometry(ROAD_WIDTH + 3.0, style === 'jharokha' ? 1.15 : 0.65, 0.65)
+      const archColor =
+        style === 'jharokha' ? 0xf472b6 : style === 'tram-wire' ? 0xfacc15 : 0xa855f7
+      const archMat = new THREE.MeshStandardMaterial({
+        color: archColor,
+        emissive: archColor,
+        emissiveIntensity: style === 'tram-wire' ? 0.55 : 1.0,
+        roughness: 0.35,
+      })
+      const archInst = new THREE.InstancedMesh(archGeo, archMat, archZs.length)
+      const pillarGeo = new THREE.BoxGeometry(0.45, archY + 0.05, 0.45)
+      const pillarMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.75 })
+      const archPillarInst = new THREE.InstancedMesh(pillarGeo, pillarMat, archZs.length * 2)
+      let pIdx = 0
+      archZs.forEach((z, idx) => {
+        dummy.scale.set(1, 1, 1)
+        dummy.position.set(0, archY, z)
+        dummy.updateMatrix()
+        archInst.setMatrixAt(idx, dummy.matrix)
+
+        for (const side of [-1, 1]) {
+          dummy.position.set(side * (ROAD_WIDTH / 2 + 1.45), (archY - 0.05) / 2, z)
+          dummy.updateMatrix()
+          archPillarInst.setMatrixAt(pIdx++, dummy.matrix)
+        }
+      })
+      archInst.count = archZs.length
+      archInst.instanceMatrix.needsUpdate = true
+      archInst.computeBoundingSphere()
+      archPillarInst.count = pIdx
+      archPillarInst.instanceMatrix.needsUpdate = true
+      archPillarInst.computeBoundingSphere()
+      scene.add(archInst, archPillarInst)
+    }
+  }
+
   // Overhead City Highway Sign Gantry at 120m
   const gantryGeo = new THREE.BoxGeometry(0.6, 9, 0.6)
   const gantryMat = new THREE.MeshStandardMaterial({ color: 0x334155 })

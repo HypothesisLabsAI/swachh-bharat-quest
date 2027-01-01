@@ -449,11 +449,22 @@ export function playClick() {
   playTone({ freq: 520, endFreq: 680, duration: 0.06, type: 'sine', gain: 0.08 })
 }
 
-// Crisp arcade ding — rises in pitch with higher combo streaks!
+// Crisp arcade chime climbing a major pentatonic scale (C5 -> E6) with combo streaks!
+const COMBO_SCALE_HZ = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51]
 export function playSuccess(combo = 1) {
-  const pitchBoost = Math.min(combo - 1, 6) * 55
-  playTone({ freq: 523 + pitchBoost, duration: 0.12, type: 'triangle', gain: 0.14 })
-  playTone({ freq: 659 + pitchBoost, duration: 0.16, type: 'triangle', gain: 0.14, delay: 0.08 })
+  const parsed = Number(combo)
+  const safeCombo = Number.isFinite(parsed) ? parsed : 1
+  const idx = Math.max(0, Math.min(COMBO_SCALE_HZ.length - 1, Math.round(safeCombo) - 1))
+  const root = COMBO_SCALE_HZ[idx]
+  const upper =
+    idx + 2 < COMBO_SCALE_HZ.length
+      ? COMBO_SCALE_HZ[idx + 2]
+      : root * 1.25
+  playTone({ freq: root, duration: 0.11, type: 'triangle', gain: 0.13 })
+  playTone({ freq: upper, duration: 0.15, type: 'triangle', gain: 0.13, delay: 0.06 })
+  if (safeCombo >= 5) {
+    playTone({ freq: root * 2, duration: 0.12, type: 'sine', gain: 0.06, delay: 0.11 })
+  }
 }
 
 // Funny descending wah-bzzt for wrong sorts or misses (supports custom 'miss' slot).

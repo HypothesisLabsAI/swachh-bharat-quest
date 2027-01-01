@@ -25,18 +25,18 @@ Act as a patient, step-by-step coding mentor. The developer is a beginner buildi
 - [x] **Milestone 5:** Open-source docs (`README.md`, `CONTRIBUTING.md`), live Vercel deployment, Desi Soundboard Mixer, `node --test` CI suite, and GitHub Actions workflow.
 
 ## Online Competitive Benchmark Scorecard (PM Tracking)
-| Benchmark Class | Top Online Reference | Implemented in Swachh Bharat Quest | Next Gap / Candidate (Sprint 7+) |
+| Benchmark Class | Top Online Reference | Implemented in Swachh Bharat Quest | Next Gap / Candidate (Sprint 8+) |
 | :--- | :--- | :--- | :--- |
-| **Indian Street Chaos** | `deliverykalesh.org` | 3D rival buggy with city-specific accents/spoilers, Slipstream drafting (`+30` boost), Chai turbo FOV warp, Near-Miss (`+40`), Pichkari splat, Nimbu Mirchi trap, VIP Cow honk, E-Challan shots | City-specific road props (ghat diyas, tech arches, palm groves) + dynamic traffic waves |
-| **Instant HTML5 Arcade** | Poki / CrazyGames | 30–45s loops, 1-tap `Quick Play Hurdle` CTA, `.sbq-btn-juice` squish/spring feedback, `Pause (P/Esc)`, hitstop freeze, floating popups, `Triple-Chappal` powerup, instant `Enter`/`Space` retry | In-canvas visual control hints during first 3s + sound combo pitch curve |
-| **Daily Viral Loop** | Wordle / Worldle / Connections | Date-seeded **Aaj Ka Tamasha** (`🟩🟥🟩🟩🟩` grid), Date-seeded **Gaadiwala Daily Rush** (`♻️`/`⚠️` share copy), Daily 3-Goal Streak (`+150 XP`), `1080×1350` PNG Scorecard | Weekly City Cup reset + shareable Daily Streak badge on PNG Scorecard |
+| **Indian Street Chaos** | `deliverykalesh.org` | City-specific 3D roadside props (ghat diyas, jharokha arches, tech arches, lanterns, tram wires), rival buggy accents/spoilers, Slipstream drafting (`+30`), Chai turbo FOV warp, Near-Miss (`+40`), Pichkari splat, Nimbu Mirchi, VIP Cow honk, E-Challan shots | Dynamic oncoming traffic waves + city-themed weather moods (monsoon mist / golden dusk) |
+| **Instant HTML5 Arcade** | Poki / CrazyGames | 30–45s loops, 1-tap `Quick Play Hurdle` CTA, `.sbq-btn-juice` squish/spring feedback, first-3s visual control hints, pentatonic combo pitch curve, `Pause (P/Esc)`, hitstop freeze, floating popups, `Triple-Chappal`, instant `Enter`/`Space` retry | Audio mute/sfx polish on mobile autoplay + ghost personal-best racer marker |
+| **Daily Viral Loop** | Wordle / Worldle / Connections | Date-seeded **Aaj Ka Tamasha** (`🟩🟥🟩🟩🟩`), Date-seeded **Gaadiwala Daily Rush** (`♻️`/`⚠️`), Daily 3-Goal Streak (`+150 XP`), `1080×1350` PNG Scorecard with **Daily Streak Legend/Champion badge** | Weekly City Cup reset + shareable friend challenge URL params |
 
 ## Current Status & Resume Point
 - **Last Updated:** 2027-01-01
-- **Active Branch:** `main` (Sprint 6 completed on top of live-verified `f219d71`: adds scroll-aware tab `›` fade, 1-tap `Quick Play Hurdle` CTA, `.sbq-btn-juice` micro button spring feedback, `Galli Race 3D` Slipstream drafting + city-specific rival buggy accents/spoilers, and date-seeded **Gaadiwala Daily Rush** mode + share copy).
-- **Git State:** Sprint 6 verification in progress — `.env.local` strictly gitignored, zero API keys or private credentials in Git history.
+- **Active Branch:** `main` (Sprint 7 completed on top of live-verified `e54eee1`: adds city-specific `InstancedMesh` 3D roadside props across all 8 themes, first-3s visual control hints in `Galli Race 3D` & `Chappal & Challan`, pentatonic major-scale combo pitch curve in `soundEngine.js`, Daily Streak badges on the PNG Scorecard, and `tests/appSmoke.test.js` static TDZ hook-order guard).
+- **Git State:** Sprint 7 verification in progress — `.env.local` strictly gitignored, zero API keys or private credentials in Git history.
 - **Live Cloud Infrastructure:**
   - **Firebase Spark Plan project:** `swachh-bharat-quest` (`asia-south1` Mumbai, Auth `Email/Password` + `Anonymous`, `swachh-web`, `swachh-bharat-quest.vercel.app` Authorized Domain, final tightened `firestore.rules` published with `0` errors).
   - **Vercel Production (`https://swachh-bharat-quest.vercel.app/`):** Auto-deploys `main` with `Live · Firebase`, strict CSP, PNG Scorecard (`Save PNG`), Desi Soundboard Mixer, Daily Seed challenges, and mobile-verified `390×844` layout.
 - **Next Milestone / Release Check:**
-  - Live-verify Sprint 6 on Vercel, then benchmark **Sprint 7** (city-specific 3D road props, first-3s visual control hints, Weekly City Cup reset, and community city PRs via `CONTRIBUTING.md`).
+  - Verify Sprint 7 live on Vercel, then plan **Sprint 8** (dynamic weather/traffic waves, Weekly City Cup reset, or community city PRs via `CONTRIBUTING.md`).

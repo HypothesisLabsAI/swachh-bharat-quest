@@ -78,6 +78,16 @@ export function buildScorecardModel({
     .replace(/\/+$/, '')
     .slice(0, 48)
 
+  const clampedStreak = clampInt(streakDays, 0, 3650, 0)
+  const streakBadge =
+    clampedStreak >= 7
+      ? `🔥 ${clampedStreak}d STREAK LEGEND`
+      : clampedStreak >= 3
+        ? `🔥 ${clampedStreak}d STREAK CHAMPION`
+        : clampedStreak > 0
+          ? `🔥 ${clampedStreak}d ACTIVE STREAK`
+          : ''
+
   return {
     cityId,
     cityName,
@@ -93,7 +103,8 @@ export function buildScorecardModel({
     tierLabel: sanitizeText(tierLabel || 'Swachh Citizen', 28) || 'Swachh Citizen',
     stars: clampInt(stars, 0, 3, 0),
     citizenPoints,
-    streakDays: clampInt(streakDays, 0, 3650, 0),
+    streakDays: clampedStreak,
+    streakBadge,
     rivalryLine,
     handle: safeUserId ? `@${safeUserId}` : '',
     originLabel: cleanOrigin || 'swachh-bharat-quest.vercel.app',
@@ -193,12 +204,24 @@ function renderScorecardCanvas(model) {
 
   ctx.font = '700 28px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
   ctx.fillStyle = '#4B5563'
-  ctx.fillText(`${model.state} · ${model.nickname}`, W / 2, pad + 266, cardW - 120)
+  ctx.fillText(`${model.state} · ${model.nickname}`, W / 2, pad + 260, cardW - 120)
 
-  // Central Cleanliness Arc Gauge
+  if (model.streakBadge) {
+    drawRoundedRect(ctx, W / 2 - 205, pad + 282, 410, 38, 19)
+    ctx.fillStyle = model.streakDays >= 3 ? '#F97316' : '#FEF3C7'
+    ctx.fill()
+    ctx.lineWidth = 4
+    ctx.strokeStyle = '#1F2A24'
+    ctx.stroke()
+    ctx.font = '900 19px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    ctx.fillStyle = model.streakDays >= 3 ? '#FFFFFF' : '#1F2A24'
+    ctx.fillText(model.streakBadge, W / 2, pad + 308, 382)
+  }
+
+  // Central Cleanliness Arc Gauge (sized to clear the streak badge cleanly)
   const cx = W / 2
-  const cy = pad + 470
-  const radius = 148
+  const cy = pad + 474
+  const radius = 128
   const gaugeColor =
     model.cleanlinessScore >= 75
       ? '#046A38'
@@ -208,7 +231,7 @@ function renderScorecardCanvas(model) {
 
   ctx.beginPath()
   ctx.arc(cx, cy, radius, Math.PI * 0.75, Math.PI * 2.25)
-  ctx.lineWidth = 30
+  ctx.lineWidth = 26
   ctx.lineCap = 'round'
   ctx.strokeStyle = '#F5E6CC'
   ctx.stroke()
@@ -217,25 +240,25 @@ function renderScorecardCanvas(model) {
   const pct = Math.max(0.02, model.cleanlinessScore / 100)
   ctx.beginPath()
   ctx.arc(cx, cy, radius, Math.PI * 0.75, Math.PI * 0.75 + span * pct)
-  ctx.lineWidth = 30
+  ctx.lineWidth = 26
   ctx.lineCap = 'round'
   ctx.strokeStyle = gaugeColor
   ctx.stroke()
 
-  ctx.font = '900 88px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+  ctx.font = '900 78px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
   ctx.fillStyle = gaugeColor
-  ctx.fillText(`${model.cleanlinessScore}%`, cx, cy + 20)
-  ctx.font = '800 24px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+  ctx.fillText(`${model.cleanlinessScore}%`, cx, cy + 16)
+  ctx.font = '800 22px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
   ctx.fillStyle = '#1F2A24'
-  ctx.fillText('CLEANLINESS', cx, cy + 62)
+  ctx.fillText('CLEANLINESS', cx, cy + 54)
 
   // Stars & Level Pill beneath gauge
   const starStr = `${'★'.repeat(model.stars)}${'☆'.repeat(3 - model.stars)}`
-  ctx.font = '900 36px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+  ctx.font = '900 34px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
   ctx.fillStyle = '#E07A16'
-  ctx.fillText(starStr, cx, cy + 122)
+  ctx.fillText(starStr, cx, cy + 114)
 
-  drawRoundedRect(ctx, cx - 220, cy + 148, 440, 56, 28)
+  drawRoundedRect(ctx, cx - 220, cy + 136, 440, 56, 28)
   ctx.fillStyle = '#046A38'
   ctx.fill()
   ctx.lineWidth = 5
@@ -243,7 +266,7 @@ function renderScorecardCanvas(model) {
   ctx.stroke()
   ctx.font = '900 25px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
   ctx.fillStyle = '#FFFFFF'
-  ctx.fillText(`LEVEL ${model.level}/${model.maxLevel} · ${model.tierLabel}`, cx, cy + 185, 404)
+  ctx.fillText(`LEVEL ${model.level}/${model.maxLevel} · ${model.tierLabel}`, cx, cy + 173, 404)
 
   // 4 Key Metric Chips
   const metrics = [
@@ -252,7 +275,7 @@ function renderScorecardCanvas(model) {
     { label: 'CIVIC SENSE', value: `${model.publicParticipation}%`, color: '#E07A16' },
     { label: 'STREAK', value: `${model.streakDays}d`, color: '#C2410C' },
   ]
-  const chipY = pad + 698
+  const chipY = pad + 686
   const chipGap = 18
   const chipW = (cardW - 104 - chipGap * 3) / 4
   metrics.forEach((m, idx) => {
@@ -272,8 +295,8 @@ function renderScorecardCanvas(model) {
     ctx.fillText(m.label, mx + chipW / 2, chipY + 86, chipW - 16)
   })
 
-  // Arcade High Scores 2x3 Grid
-  const gridY = chipY + 138
+  // Arcade High Scores 2x3 Grid (spaced cleanly above rivalry strip & footer)
+  const gridY = chipY + 126
   ctx.textAlign = 'left'
   ctx.font = '900 22px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
   ctx.fillStyle = '#1F2A24'
@@ -281,12 +304,12 @@ function renderScorecardCanvas(model) {
 
   const cellGap = 16
   const cellW = (cardW - 104 - cellGap) / 2
-  const cellH = 68
+  const cellH = 60
   model.highScores.forEach((item, idx) => {
     const col = idx % 2
     const row = Math.floor(idx / 2)
     const gx = pad + 52 + col * (cellW + cellGap)
-    const gy = gridY + 42 + row * (cellH + 12)
+    const gy = gridY + 38 + row * (cellH + 10)
     drawRoundedRect(ctx, gx, gy, cellW, cellH, 16)
     ctx.fillStyle = '#F5E6CC'
     ctx.fill()
@@ -296,15 +319,15 @@ function renderScorecardCanvas(model) {
     ctx.textAlign = 'left'
     ctx.font = '800 22px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
     ctx.fillStyle = '#1F2A24'
-    ctx.fillText(item.label, gx + 20, gy + 42, cellW - 155)
+    ctx.fillText(item.label, gx + 20, gy + 38, cellW - 155)
     ctx.textAlign = 'right'
     ctx.font = '900 24px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
     ctx.fillStyle = '#046A38'
-    ctx.fillText(item.value, gx + cellW - 20, gy + 42, 130)
+    ctx.fillText(item.value, gx + cellW - 20, gy + 38, 130)
   })
 
-  // Rivalry Strip
-  const rivalryY = gridY + 294
+  // Rivalry Strip (12.5px below Row 2, 16px above footer!)
+  const rivalryY = gridY + 254
   drawRoundedRect(ctx, pad + 52, rivalryY, cardW - 104, 62, 18)
   ctx.fillStyle = '#FEF3C7'
   ctx.fill()
@@ -316,8 +339,8 @@ function renderScorecardCanvas(model) {
   ctx.fillStyle = '#1F2A24'
   ctx.fillText(model.rivalryLine, W / 2, rivalryY + 39, cardW - 136)
 
-  // Bottom CTA Bar
-  const footerY = H - pad - 104
+  // Bottom CTA Bar (24px inside bottom border)
+  const footerY = H - pad - 96
   drawRoundedRect(ctx, pad + 52, footerY, cardW - 104, 72, 20)
   ctx.fillStyle = '#1F2A24'
   ctx.fill()

@@ -17,6 +17,7 @@ export const DEFAULT_CITY_THEME = {
   truckBody: 0x046a38,
   truckTrim: 0xff9933,
   rivalAccent: 0xfacc15,
+  propStyle: 'gold-pylon',
 }
 
 export const CITY_THEMES = {
@@ -29,6 +30,7 @@ export const CITY_THEMES = {
     truckBody: 0xdb2777,
     truckTrim: 0xfbbf24,
     rivalAccent: 0xf472b6,
+    propStyle: 'jharokha',
   },
   bengaluru: {
     roadLabel: 'HSR SILICON LOOP',
@@ -39,6 +41,7 @@ export const CITY_THEMES = {
     truckBody: 0x046a38,
     truckTrim: 0xfacc15,
     rivalAccent: 0xa855f7,
+    propStyle: 'tech-arch',
   },
   indore: {
     roadLabel: 'RAJWADA EXPRESS',
@@ -49,6 +52,7 @@ export const CITY_THEMES = {
     truckBody: 0x065f46,
     truckTrim: 0xfbbf24,
     rivalAccent: 0x38bdf8,
+    propStyle: 'gold-pylon',
   },
   varanasi: {
     roadLabel: 'GHAT CORRIDOR',
@@ -59,6 +63,7 @@ export const CITY_THEMES = {
     truckBody: 0xea580c,
     truckTrim: 0xfef08a,
     rivalAccent: 0xf59e0b,
+    propStyle: 'diya',
   },
   pune: {
     roadLabel: 'DECCAN RING ROAD',
@@ -69,6 +74,7 @@ export const CITY_THEMES = {
     truckBody: 0x0f8a4d,
     truckTrim: 0xff9933,
     rivalAccent: 0xfb923c,
+    propStyle: 'wada-flag',
   },
   chennai: {
     roadLabel: 'MARINA COAST ROAD',
@@ -79,6 +85,7 @@ export const CITY_THEMES = {
     truckBody: 0x0284c7,
     truckTrim: 0xfbbf24,
     rivalAccent: 0xfde047,
+    propStyle: 'wave-beacon',
   },
   kolkata: {
     roadLabel: 'HOWRAH JOY ROAD',
@@ -89,6 +96,7 @@ export const CITY_THEMES = {
     truckBody: 0xeab308, // iconic yellow taxi nod!
     truckTrim: 0x1f2937,
     rivalAccent: 0xf87171,
+    propStyle: 'tram-wire',
   },
   kochi: {
     roadLabel: 'BACKWATER CAUSEWAY',
@@ -99,6 +107,7 @@ export const CITY_THEMES = {
     truckBody: 0x0d9488,
     truckTrim: 0xfef08a,
     rivalAccent: 0x2dd4bf,
+    propStyle: 'lantern',
   },
 }
 
