@@ -166,16 +166,31 @@ function App() {
   )
   const [activeGame, setActiveGame] = useState('hub')
   const tabListRef = useRef(null)
+  const [canScrollTabsRight, setCanScrollTabsRight] = useState(false)
 
   useEffect(() => {
     const list = tabListRef.current
-    const activeTab = list?.querySelector('[aria-selected="true"]')
-    if (!list || !activeTab) return
-    const listRect = list.getBoundingClientRect()
-    const tabRect = activeTab.getBoundingClientRect()
-    const delta = tabRect.left - listRect.left - (listRect.width - tabRect.width) / 2
-    list.scrollTo({ left: Math.max(0, list.scrollLeft + delta), behavior: 'smooth' })
-  }, [activeGame])
+    if (!list) return undefined
+    const updateScrollCue = () => {
+      setCanScrollTabsRight(list.scrollLeft + list.clientWidth < list.scrollWidth - 4)
+    }
+    const activeTab = list.querySelector('[aria-selected="true"]')
+    if (activeTab) {
+      const listRect = list.getBoundingClientRect()
+      const tabRect = activeTab.getBoundingClientRect()
+      const delta = tabRect.left - listRect.left - (listRect.width - tabRect.width) / 2
+      list.scrollTo({ left: Math.max(0, list.scrollLeft + delta), behavior: 'smooth' })
+    }
+    updateScrollCue()
+    const cueTimer = setTimeout(updateScrollCue, 280)
+    list.addEventListener('scroll', updateScrollCue, { passive: true })
+    window.addEventListener('resize', updateScrollCue)
+    return () => {
+      clearTimeout(cueTimer)
+      list.removeEventListener('scroll', updateScrollCue)
+      window.removeEventListener('resize', updateScrollCue)
+    }
+  }, [activeGame, selectedCityId, isVisitingOtherCity, activeHurdleZoneIds.size])
 
   const [soundEnabled, setSoundEnabled] = useState(() => isSoundEnabled())
   const [streak, setStreak] = useState(0)
@@ -1195,12 +1210,14 @@ function App() {
                     )
                   })}
                 </div>
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute right-0 top-0 bottom-0 flex w-7 items-center justify-end bg-gradient-to-l from-ink via-ink/85 to-transparent pr-1 text-xs font-black text-saffron md:hidden"
-                >
-                  ›
-                </span>
+                {canScrollTabsRight && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute right-0 top-0 bottom-0 flex w-7 items-center justify-end bg-gradient-to-l from-ink via-ink/85 to-transparent pr-1 text-xs font-black text-saffron md:hidden"
+                  >
+                    ›
+                  </span>
+                )}
               </div>
 
               <button
@@ -1269,6 +1286,7 @@ function App() {
                 {!isVisitingOtherCity && activeGame === 'kachra' && (
                   <KachraGaadiQuest
                     city={selectedCity}
+                    scope={ownerScope}
                     onComplete={handleKachraComplete}
                     onMiss={handleQuestMiss}
                     onReturnHub={() => handleSelectGameTab('hub')}
@@ -1314,9 +1332,46 @@ function App() {
                   </span>
                 ))}
               </div>
-              <span className="text-[10px] font-black text-emerald-india">
-                {displayDaily.bonusClaimedToday ? '🎁 +150 Daily Bonus Claimed!' : '🎁 Complete all 3 for +150 XP!'}
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                {!isVisitingOtherCity && (() => {
+                  const otherHurdleMode = ARCADE_MODES.find(
+                    (m) => m.id !== activeGame && m.zoneId && activeHurdleZoneIds.has(m.zoneId),
+                  )
+                  const currentHurdleMode = ARCADE_MODES.find(
+                    (m) => m.id === activeGame && m.zoneId && activeHurdleZoneIds.has(m.zoneId),
+                  )
+                  const fallbackModes = ARCADE_MODES.filter(
+                    (m) => m.id !== 'hub' && m.id !== activeGame,
+                  )
+                  const targetMode = otherHurdleMode || fallbackModes[0]
+                  if (currentHurdleMode && !otherHurdleMode) {
+                    return (
+                      <span className="rounded-lg border-2 border-red-700 bg-red-100 px-2.5 py-0.5 text-[10px] font-black text-red-700">
+                        ⚡ Active Hurdle Here (+75 XP)
+                      </span>
+                    )
+                  }
+                  if (!targetMode) return null
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => handleSelectGameTab(targetMode.id)}
+                      className={`sbq-btn-juice cursor-pointer rounded-lg border-2 border-ink px-2.5 py-0.5 text-[10px] font-black shadow-[2px_2px_0_#111] ${
+                        otherHurdleMode
+                          ? 'bg-red-600 text-white'
+                          : 'bg-saffron text-ink'
+                      }`}
+                    >
+                      {otherHurdleMode
+                        ? `⚡ Clear Hurdle (+75 XP): ${targetMode.label} →`
+                        : `⚡ Quick Play: ${targetMode.label} →`}
+                    </button>
+                  )
+                })()}
+                <span className="text-[10px] font-black text-emerald-india">
+                  {displayDaily.bonusClaimedToday ? '🎁 +150 Daily Bonus Claimed!' : '🎁 Complete all 3 for +150 XP!'}
+                </span>
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t-[3px] border-ink bg-cream px-4 py-2">

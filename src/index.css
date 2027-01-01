@@ -114,3 +114,21 @@ path.leaflet-interactive:focus-visible {
 .sbq-no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* Tactile arcade button press squish/spring feedback (Poki/CrazyGames feel) */
+.sbq-btn-juice {
+  transition: transform 110ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 110ms ease;
+}
+
+.sbq-btn-juice:active:not(:disabled) {
+  transform: scale(0.94) translateY(1px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sbq-btn-juice {
+    transition: none;
+  }
+  .sbq-btn-juice:active:not(:disabled) {
+    transform: none;
+  }
+}

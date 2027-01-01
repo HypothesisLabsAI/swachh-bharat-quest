@@ -25,18 +25,18 @@ Act as a patient, step-by-step coding mentor. The developer is a beginner buildi
 - [x] **Milestone 5:** Open-source docs (`README.md`, `CONTRIBUTING.md`), live Vercel deployment, Desi Soundboard Mixer, `node --test` CI suite, and GitHub Actions workflow.
 
 ## Online Competitive Benchmark Scorecard (PM Tracking)
-| Benchmark Class | Top Online Reference | Implemented in Swachh Bharat Quest | Next Gap / Candidate (Sprint 6+) |
+| Benchmark Class | Top Online Reference | Implemented in Swachh Bharat Quest | Next Gap / Candidate (Sprint 7+) |
 | :--- | :--- | :--- | :--- |
-| **Indian Street Chaos** | `deliverykalesh.org` | 3D rival buggy, Chai turbo FOV warp, Near-Miss (`+40`), Pichkari splat, Nimbu Mirchi trap, VIP Cow honk, E-Challan shots | Slipstream drafting behind rival + city-specific rival/vehicle skins |
-| **Instant HTML5 Arcade** | Poki / CrazyGames | 30–45s loops, `Pause (P/Esc)`, hitstop impact freeze, floating canvas popups, `Triple-Chappal` combo powerup, instant `Enter`/`Space` retry | 1-tap `Quick Play Hurdle` CTA on hub + micro button squish/spring feedback |
-| **Daily Viral Loop** | Wordle / Worldle / Connections | Date-seeded **Aaj Ka Tamasha** (same 5 scenes nationwide/day), spoiler-free `🟩🟥🟩🟩🟩` WhatsApp/X share grid, Daily 3-Goal Streak (`+150 XP`), `1080×1350` PNG Scorecard | Daily seeded `Gaadiwala` / `Chappal` challenge mode + Weekly City Cup reset |
+| **Indian Street Chaos** | `deliverykalesh.org` | 3D rival buggy with city-specific accents/spoilers, Slipstream drafting (`+30` boost), Chai turbo FOV warp, Near-Miss (`+40`), Pichkari splat, Nimbu Mirchi trap, VIP Cow honk, E-Challan shots | City-specific road props (ghat diyas, tech arches, palm groves) + dynamic traffic waves |
+| **Instant HTML5 Arcade** | Poki / CrazyGames | 30–45s loops, 1-tap `Quick Play Hurdle` CTA, `.sbq-btn-juice` squish/spring feedback, `Pause (P/Esc)`, hitstop freeze, floating popups, `Triple-Chappal` powerup, instant `Enter`/`Space` retry | In-canvas visual control hints during first 3s + sound combo pitch curve |
+| **Daily Viral Loop** | Wordle / Worldle / Connections | Date-seeded **Aaj Ka Tamasha** (`🟩🟥🟩🟩🟩` grid), Date-seeded **Gaadiwala Daily Rush** (`♻️`/`⚠️` share copy), Daily 3-Goal Streak (`+150 XP`), `1080×1350` PNG Scorecard | Weekly City Cup reset + shareable Daily Streak badge on PNG Scorecard |
 
 ## Current Status & Resume Point
 - **Last Updated:** 2027-01-01
-- **Active Branch:** `main` (Sprint 5 ready to finalize after `209e6ce` PNG Scorecard & `bca8950` mobile polish: adds deterministic date-seeded `Aaj Ka Tamasha` + spoiler-free emoji grid in `src/engine/dailyChallenge.js`, `Galli Race 3D` Near-Miss bonus/FOV warp/micro-shake, `Chappal & Challan` hitstop/floating popups/5s Triple-Chappal spread powerup, instant `Enter`/`Space` replay across mini-games, and `tests/dailyChallenge.test.js` -> `24/24` tests passing).
-- **Git State:** Sprint 5 reviewed, patched (8 review warnings + 3 nits fixed), verified (`24/24` tests, `8/8` cities, `vite build`), and clean on `main` — `.env.local` strictly gitignored, zero API keys or private credentials in Git history.
+- **Active Branch:** `main` (Sprint 6 completed on top of live-verified `f219d71`: adds scroll-aware tab `›` fade, 1-tap `Quick Play Hurdle` CTA, `.sbq-btn-juice` micro button spring feedback, `Galli Race 3D` Slipstream drafting + city-specific rival buggy accents/spoilers, and date-seeded **Gaadiwala Daily Rush** mode + share copy).
+- **Git State:** Sprint 6 verification in progress — `.env.local` strictly gitignored, zero API keys or private credentials in Git history.
 - **Live Cloud Infrastructure:**
   - **Firebase Spark Plan project:** `swachh-bharat-quest` (`asia-south1` Mumbai, Auth `Email/Password` + `Anonymous`, `swachh-web`, `swachh-bharat-quest.vercel.app` Authorized Domain, final tightened `firestore.rules` published with `0` errors).
-  - **Vercel Production (`https://swachh-bharat-quest.vercel.app/`):** Auto-deploys `main` with `Live · Firebase`, strict CSP, PNG Scorecard (`Save PNG`), Desi Soundboard Mixer, and mobile-verified `390×844` layout.
+  - **Vercel Production (`https://swachh-bharat-quest.vercel.app/`):** Auto-deploys `main` with `Live · Firebase`, strict CSP, PNG Scorecard (`Save PNG`), Desi Soundboard Mixer, Daily Seed challenges, and mobile-verified `390×844` layout.
 - **Next Milestone / Release Check:**
-  - Finish Sprint 5 review/commit/push, then benchmark **Sprint 6** (slipstream drafting, city-specific street skins/props, `Quick Play Hurdle` 1-tap CTA, and community city PRs via `CONTRIBUTING.md`).
+  - Live-verify Sprint 6 on Vercel, then benchmark **Sprint 7** (city-specific 3D road props, first-3s visual control hints, Weekly City Cup reset, and community city PRs via `CONTRIBUTING.md`).

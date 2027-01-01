@@ -174,15 +174,31 @@ export function buildCow() {
   return g
 }
 
-// Build the rival red Litter-Buggy racing bot.
-export function buildRivalBuggy() {
+// Build the rival red Litter-Buggy racing bot with a city-themed accent stripe & spoiler!
+export function buildRivalBuggy(theme = null) {
   const g = new THREE.Group()
+  const accentColor = theme?.rivalAccent ?? theme?.accentColor ?? 0xfacc15
   const redMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4 })
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.8 })
+  const accentMat = new THREE.MeshStandardMaterial({
+    color: accentColor,
+    emissive: accentColor,
+    emissiveIntensity: 0.35,
+    roughness: 0.35,
+  })
   const base = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.95, 4.0), redMat)
   base.position.set(0, 0.9, 0)
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.22, 4.06), accentMat)
+  stripe.position.set(0, 1.02, 0)
   const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.0, 1.8), darkMat)
   cabin.position.set(0, 1.8, -0.5)
+  const spoiler = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.16, 0.45), accentMat)
+  spoiler.position.set(0, 1.72, 1.72)
+  const strutGeo = new THREE.BoxGeometry(0.14, 0.34, 0.18)
+  const strutL = new THREE.Mesh(strutGeo, darkMat)
+  strutL.position.set(-0.78, 1.5, 1.72)
+  const strutR = new THREE.Mesh(strutGeo, darkMat)
+  strutR.position.set(0.78, 1.5, 1.72)
   const siren = new THREE.Mesh(
     new THREE.BoxGeometry(0.7, 0.28, 0.4),
     new THREE.MeshStandardMaterial({
@@ -192,7 +208,7 @@ export function buildRivalBuggy() {
     }),
   )
   siren.position.set(0, 2.45, -0.5)
-  g.add(base, cabin, siren)
+  g.add(base, stripe, cabin, strutL, strutR, spoiler, siren)
   return g
 }
 

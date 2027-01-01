@@ -2,6 +2,7 @@
 // Plain JavaScript (zero external deps, zero PII).
 
 const DAILY_TAMASHA_KEY = 'swachh-bharat-quest-daily-tamasha-v1'
+const DAILY_KACHRA_KEY = 'swachh-bharat-quest-daily-kachra-v1'
 const DEFAULT_SHARE_URL = 'https://swachh-bharat-quest.vercel.app/'
 
 // Unsigned 32-bit FNV-1a string hash for seeding PRNG deterministically.
@@ -118,6 +119,95 @@ export function saveDailyTamashaResult(scope = 'guest', dateKey = '', payload = 
   }
   try {
     localStorage.setItem(getScopedDailyTamashaKey(scope), JSON.stringify(record))
+  } catch {
+    // Ignore storage quota errors.
+  }
+  return record
+}
+
+// Deterministic date-seeded falling bag queue for Daily Gaadiwala Aaya! Rush.
+export function pickDailyKachraSequence(items = [], dateKey = '', count = 24) {
+  if (!Array.isArray(items) || items.length === 0 || count <= 0) return []
+  const lanes = [18, 50, 82]
+  const rand = createMulberry32(`kachra:${dateKey}`)
+  const sequence = []
+  let prevLane = null
+  for (let i = 0; i < count; i++) {
+    const item = items[Math.floor(rand() * items.length)]
+    const forbidden = new Set()
+    if (prevLane !== null) forbidden.add(prevLane)
+    if (i === count - 1 && count > 2) forbidden.add(sequence[0].lane)
+    const laneChoices = lanes.filter((l) => !forbidden.has(l))
+    const lane = laneChoices[Math.floor(rand() * laneChoices.length)]
+    prevLane = lane
+    sequence.push({ item, lane })
+  }
+  return sequence
+}
+
+// Spoiler-free WhatsApp/X share copy for Daily Gaadiwala Aaya! Rush.
+export function buildDailyKachraShareText({
+  dateKey = '',
+  cityName = 'India',
+  sorted = 0,
+  misses = 0,
+  score = 0,
+  origin = DEFAULT_SHARE_URL,
+} = {}) {
+  const safeSorted = Math.max(0, Math.round(Number(sorted) || 0))
+  const safeMisses = Math.max(0, Math.round(Number(misses) || 0))
+  const safeScore = Math.max(0, Math.round(Number(score) || 0))
+  const cleanCity =
+    String(cityName || 'India')
+      .replace(/[\u0000-\u001F\u007F]/g, '')
+      .trim()
+      .slice(0, 32) || 'India'
+  const cleanDate = String(dateKey || '').replace(/[^0-9-]/g, '').slice(0, 10)
+  const cleanOrigin =
+    String(origin || DEFAULT_SHARE_URL)
+      .replace(/[\u0000-\u001F\u007F]/g, '')
+      .trim() || DEFAULT_SHARE_URL
+  const bar = `${'♻️'.repeat(Math.min(5, Math.floor(safeSorted / 2)))}${'⚠️'.repeat(Math.min(3, safeMisses))}`
+  const header = `Gaadiwala Daily ${cleanDate} · ${cleanCity} ${safeSorted} sorted (${safeScore} pts)`
+  const cta = `Play today's shift: ${cleanOrigin}`
+  return [header, bar, cta].filter(Boolean).join('\n')
+}
+
+function getScopedDailyKachraKey(scope = 'guest') {
+  return scope && scope !== 'guest'
+    ? `${DAILY_KACHRA_KEY}:${scope}`
+    : DAILY_KACHRA_KEY
+}
+
+export function loadDailyKachraResult(scope = 'guest', dateKey = '') {
+  if (typeof localStorage === 'undefined' || !dateKey) return null
+  try {
+    const raw = localStorage.getItem(getScopedDailyKachraKey(scope))
+    const parsed = raw ? JSON.parse(raw) : null
+    if (!parsed || parsed.dateKey !== dateKey) return null
+    return {
+      dateKey: parsed.dateKey,
+      sorted: Math.max(0, Math.round(Number(parsed.sorted) || 0)),
+      misses: Math.max(0, Math.round(Number(parsed.misses) || 0)),
+      score: Math.max(0, Math.round(Number(parsed.score) || 0)),
+      completedAt: parsed.completedAt || '',
+    }
+  } catch {
+    return null
+  }
+}
+
+export function saveDailyKachraResult(scope = 'guest', dateKey = '', payload = null) {
+  if (typeof localStorage === 'undefined' || !dateKey || !payload) return null
+  const record = {
+    dateKey,
+    sorted: Math.max(0, Math.round(Number(payload.sorted) || 0)),
+    misses: Math.max(0, Math.round(Number(payload.misses) || 0)),
+    score: Math.max(0, Math.round(Number(payload.score) || 0)),
+    completedAt: new Date().toISOString(),
+  }
+  try {
+    localStorage.setItem(getScopedDailyKachraKey(scope), JSON.stringify(record))
   } catch {
     // Ignore storage quota errors.
   }

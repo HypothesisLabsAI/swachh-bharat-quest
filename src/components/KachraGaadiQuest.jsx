@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { KACHRA_GAADI_ITEMS } from '../engine/cleanlinessEngine'
 import {
+  buildDailyKachraShareText,
+  loadDailyKachraResult,
+  pickDailyKachraSequence,
+  saveDailyKachraResult,
+} from '../engine/dailyChallenge'
+import { getLocalDateKey } from '../engine/progressionEngine'
+import {
   playClick,
   playFail,
   playGaadiChime,
@@ -37,9 +44,23 @@ const BINS = [
   },
 ]
 
-function makeFallingBag(idCounter, laneHint = null, excludeLane = null) {
-  const tpl = KACHRA_GAADI_ITEMS[Math.floor(Math.random() * KACHRA_GAADI_ITEMS.length)]
+function makeFallingBag(idCounter, laneHint = null, excludeLane = null, seededSeq = null) {
   const allLanes = [18, 50, 82]
+  if (Array.isArray(seededSeq) && seededSeq.length > 0) {
+    const entry = seededSeq[(idCounter - 1) % seededSeq.length]
+    let lane = laneHint ?? entry.lane
+    if (laneHint == null && excludeLane != null && lane === excludeLane) {
+      const alt = allLanes.filter((l) => l !== excludeLane)
+      lane = alt[idCounter % alt.length]
+    }
+    return {
+      uid: `bag-${idCounter}`,
+      ...entry.item,
+      xPct: lane,
+      yPct: 4,
+    }
+  }
+  const tpl = KACHRA_GAADI_ITEMS[Math.floor(Math.random() * KACHRA_GAADI_ITEMS.length)]
   const pool = excludeLane ? allLanes.filter((l) => l !== excludeLane) : allLanes
   const lane = laneHint ?? pool[Math.floor(Math.random() * pool.length)]
   return {
@@ -51,8 +72,13 @@ function makeFallingBag(idCounter, laneHint = null, excludeLane = null) {
 }
 
 // Fast timed Falling-Bag Sorting Arcade inside Residential Colony!
-function KachraGaadiQuest({ city, onComplete, onMiss, onReturnHub, lastRoundInfo }) {
+function KachraGaadiQuest({ city, scope = 'guest', onComplete, onMiss, onReturnHub, lastRoundInfo }) {
   const rootRef = useRef(null)
+  const todayKey = getLocalDateKey()
+  const [challengeMode, setChallengeMode] = useState('daily')
+  const [roundMode, setRoundMode] = useState('daily')
+  const [dailySaved, setDailySaved] = useState(() => loadDailyKachraResult(scope, todayKey))
+  const [copied, setCopied] = useState(false)
   const [phase, setPhase] = useState('intro')
   const [timeLeft, setTimeLeft] = useState(ROUND_SECONDS)
   const [bags, setBags] = useState([])
@@ -78,15 +104,29 @@ function KachraGaadiQuest({ city, onComplete, onMiss, onReturnHub, lastRoundInfo
     score: 0,
     nextBagId: 1,
     spawnElapsed: 0,
+    seededSeq: null,
+    mode: 'daily',
+    dateKey: todayKey,
   })
   const cbRef = useRef(onComplete)
   cbRef.current = onComplete
   const missCbRef = useRef(onMiss)
   missCbRef.current = onMiss
   const spillTimerRef = useRef(null)
+  const copyTimerRef = useRef(null)
+  const mountedRef = useRef(true)
 
   useEffect(() => {
-    return () => clearTimeout(spillTimerRef.current)
+    setDailySaved(loadDailyKachraResult(scope, getLocalDateKey()))
+  }, [scope])
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      clearTimeout(spillTimerRef.current)
+      clearTimeout(copyTimerRef.current)
+    }
   }, [])
 
   function triggerSpillFlash() {
@@ -95,10 +135,18 @@ function KachraGaadiQuest({ city, onComplete, onMiss, onReturnHub, lastRoundInfo
     spillTimerRef.current = setTimeout(() => setSpillFlash(false), 450)
   }
 
-  function startRound() {
+  function startRound(modeOverride = null) {
     clearTimeout(spillTimerRef.current)
+    const activeKey = getLocalDateKey()
+    const savedNow = loadDailyKachraResult(scope, activeKey)
+    if (savedNow) setDailySaved(savedNow)
+    const requested = modeOverride || challengeMode
+    const nextMode = requested === 'daily' && savedNow ? 'practice' : requested
+    const seededSeq =
+      nextMode === 'daily' ? pickDailyKachraSequence(KACHRA_GAADI_ITEMS, activeKey, 36) : null
+
     playGaadiChime()
-    const first = makeFallingBag(1, 50)
+    const first = makeFallingBag(1, seededSeq ? null : 50, null, seededSeq)
     stateRef.current = {
       phase: 'playing',
       timeLeft: ROUND_SECONDS,
@@ -112,7 +160,13 @@ function KachraGaadiQuest({ city, onComplete, onMiss, onReturnHub, lastRoundInfo
       score: 0,
       nextBagId: 2,
       spawnElapsed: 0,
+      seededSeq,
+      mode: nextMode,
+      dateKey: activeKey,
     }
+    setChallengeMode(nextMode)
+    setRoundMode(nextMode)
+    setCopied(false)
     setBags([first])
     setSelectedBagUid(first.uid)
     setTimeLeft(ROUND_SECONDS)
@@ -143,6 +197,16 @@ function KachraGaadiQuest({ city, onComplete, onMiss, onReturnHub, lastRoundInfo
     const s = stateRef.current
     if (s.phase !== 'playing') return
     s.phase = 'done'
+    if (s.mode === 'daily') {
+      const saved = saveDailyKachraResult(scope, s.dateKey, {
+        sorted: s.correctCount,
+        misses: s.misses,
+        score: s.score,
+      })
+      if (saved && s.dateKey === getLocalDateKey()) {
+        setDailySaved(saved)
+      }
+    }
     setPhase('done')
     cbRef.current?.(city.id, {
       correctCount: s.correctCount,
@@ -150,6 +214,35 @@ function KachraGaadiQuest({ city, onComplete, onMiss, onReturnHub, lastRoundInfo
       score: s.score,
       totalItems: Math.max(6, s.correctCount + s.misses),
     })
+  }
+
+  function getShareString(sortedVal, missesVal, scoreVal) {
+    const origin = typeof window !== 'undefined' ? window.location.origin : ''
+    if (roundMode === 'daily') {
+      return buildDailyKachraShareText({
+        dateKey: stateRef.current.dateKey || todayKey,
+        cityName: city.name,
+        sorted: sortedVal,
+        misses: missesVal,
+        score: scoreVal,
+        origin,
+      })
+    }
+    return `Gaadiwala Aaya! · ${city.name} ${sortedVal} sorted (${scoreVal} pts)\nPlay free: ${origin}`
+  }
+
+  function handleCopyDaily(sortedVal, missesVal, scoreVal) {
+    playClick()
+    if (!navigator.clipboard?.writeText) return
+    navigator.clipboard
+      .writeText(getShareString(sortedVal, missesVal, scoreVal))
+      .then(() => {
+        if (!mountedRef.current) return
+        setCopied(true)
+        clearTimeout(copyTimerRef.current)
+        copyTimerRef.current = setTimeout(() => setCopied(false), 1800)
+      })
+      .catch(() => {})
   }
 
   function pickTargetBag(s) {
@@ -184,7 +277,7 @@ function KachraGaadiQuest({ city, onComplete, onMiss, onReturnHub, lastRoundInfo
 
     s.bags = s.bags.filter((b) => b.uid !== target.uid)
     if (s.bags.length === 0) {
-      s.bags.push(makeFallingBag(s.nextBagId++))
+      s.bags.push(makeFallingBag(s.nextBagId++, null, null, s.seededSeq))
     }
     const nextLowest = [...s.bags].sort((a, b) => b.yPct - a.yPct)[0]
     s.selectedBagUid = nextLowest?.uid || null
@@ -242,7 +335,7 @@ function KachraGaadiQuest({ city, onComplete, onMiss, onReturnHub, lastRoundInfo
         !e.target?.closest?.('button, a, [role="tab"]')
       ) {
         e.preventDefault()
-        startRound()
+        startRound('practice')
         return
       }
       if (stateRef.current.phase !== 'playing') return
@@ -316,7 +409,7 @@ function KachraGaadiQuest({ city, onComplete, onMiss, onReturnHub, lastRoundInfo
       const spawnCadence = Math.max(1.05, 1.8 - s.correctCount * 0.04)
       if (nextBags.length === 0 || (nextBags.length < 2 && s.spawnElapsed >= spawnCadence)) {
         s.spawnElapsed = 0
-        nextBags.push(makeFallingBag(s.nextBagId++, null, nextBags[0]?.xPct ?? null))
+        nextBags.push(makeFallingBag(s.nextBagId++, null, nextBags[0]?.xPct ?? null, s.seededSeq))
       }
 
       s.bags = nextBags
@@ -355,6 +448,7 @@ function KachraGaadiQuest({ city, onComplete, onMiss, onReturnHub, lastRoundInfo
     : bags.length
       ? [...bags].sort((a, b) => b.yPct - a.yPct)[0]
       : null
+  const activeDailySaved = dailySaved?.dateKey === todayKey ? dailySaved : null
   const truckPct = BINS[truckLaneIdx]?.lanePct ?? 50
 
   return (
@@ -370,18 +464,80 @@ function KachraGaadiQuest({ city, onComplete, onMiss, onReturnHub, lastRoundInfo
           <h3 className="mt-3 text-3xl font-black text-emerald-india">
             Gaadiwala Aaya! 🚛
           </h3>
-          <p className="mt-2 text-sm font-semibold text-ink/80">
-            Household waste bags are sliding down the chute! Tap the matching{' '}
-            <strong>Wet (1) / Dry (2) / Hazardous (3)</strong> bin to steer your{' '}
-            <strong>Kachra Gaadi</strong> and catch them before they spill on the street!
-          </p>
-          <button
-            type="button"
-            onClick={startRound}
-            className="mt-6 -skew-x-6 cursor-pointer rounded-xl border-[3px] border-ink bg-emerald-500 px-8 py-3 text-base font-black uppercase text-white shadow-[5px_5px_0_#111] hover:scale-105"
-          >
-            Start 7 AM Catch →
-          </button>
+          <div className="mt-3 inline-flex rounded-xl border-2 border-ink bg-white p-1 text-xs font-black shadow-[2px_2px_0_#111]">
+            <button
+              type="button"
+              onClick={() => {
+                playClick()
+                setChallengeMode('daily')
+              }}
+              className={`cursor-pointer rounded-lg px-3 py-1 transition-colors ${
+                challengeMode === 'daily' ? 'bg-saffron text-ink' : 'text-ink/70 hover:bg-cream'
+              }`}
+            >
+              📅 Daily Rush{activeDailySaved ? ' ✓' : ''}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                playClick()
+                setChallengeMode('practice')
+              }}
+              className={`cursor-pointer rounded-lg px-3 py-1 transition-colors ${
+                challengeMode === 'practice' ? 'bg-emerald-500 text-white' : 'text-ink/70 hover:bg-cream'
+              }`}
+            >
+              🎲 Practice
+            </button>
+          </div>
+          {challengeMode === 'daily' && activeDailySaved ? (
+            <div className="mt-4 rounded-2xl border-2 border-ink bg-white p-4 shadow-[4px_4px_0_#1F2A24]">
+              <p className="text-xs font-black uppercase text-emerald-india">
+                📅 Today’s Daily Rush Complete · {activeDailySaved.sorted} Sorted ({activeDailySaved.score} pts)
+              </p>
+              <div className="mt-2.5 flex flex-wrap justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleCopyDaily(activeDailySaved.sorted, activeDailySaved.misses, activeDailySaved.score)}
+                  className="sbq-btn-juice cursor-pointer rounded-lg border-2 border-ink bg-saffron px-3 py-1 text-xs font-black text-ink shadow-[2px_2px_0_#111]"
+                >
+                  {copied ? 'Copied! ✓' : '📋 Copy Daily Score'}
+                </button>
+                <a
+                  href={`https://wa.me/?text=${encodeURIComponent(getShareString(activeDailySaved.sorted, activeDailySaved.misses, activeDailySaved.score))}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="sbq-btn-juice rounded-lg border-2 border-ink bg-emerald-500 px-3 py-1 text-xs font-black text-white shadow-[2px_2px_0_#111]"
+                >
+                  WhatsApp Rush
+                </a>
+              </div>
+              <button
+                type="button"
+                onClick={() => startRound('practice')}
+                className="sbq-btn-juice mt-3 -skew-x-6 cursor-pointer rounded-xl border-[3px] border-ink bg-emerald-500 px-6 py-2.5 text-sm font-black uppercase text-white shadow-[4px_4px_0_#111]"
+              >
+                Play Endless Practice →
+              </button>
+            </div>
+          ) : (
+            <>
+              <p className="mt-2 text-sm font-semibold text-ink/80">
+                {challengeMode === 'daily'
+                  ? `Same 7 AM bag sequence nationwide (${todayKey})! `
+                  : ''}
+                Tap <strong>Wet (1) / Dry (2) / Hazardous (3)</strong> to steer your{' '}
+                <strong>Kachra Gaadi</strong> and catch them before they spill!
+              </p>
+              <button
+                type="button"
+                onClick={() => startRound(challengeMode)}
+                className="sbq-btn-juice mt-5 -skew-x-6 cursor-pointer rounded-xl border-[3px] border-ink bg-emerald-500 px-8 py-3 text-base font-black uppercase text-white shadow-[5px_5px_0_#111]"
+              >
+                {challengeMode === 'daily' ? 'Start Daily Rush →' : 'Start 7 AM Catch →'}
+              </button>
+            </>
+          )}
         </div>
       )}
 
@@ -506,8 +662,8 @@ function KachraGaadiQuest({ city, onComplete, onMiss, onReturnHub, lastRoundInfo
             </button>
             <button
               type="button"
-              onClick={startRound}
-              className="cursor-pointer rounded-xl border-[3px] border-ink bg-saffron px-5 py-2 text-sm font-black uppercase text-ink shadow-[4px_4px_0_#111]"
+              onClick={() => startRound(roundMode)}
+              className="sbq-btn-juice cursor-pointer rounded-xl border-[3px] border-ink bg-saffron px-5 py-2 text-sm font-black uppercase text-ink shadow-[4px_4px_0_#111]"
             >
               Restart ↻
             </button>
@@ -527,11 +683,34 @@ function KachraGaadiQuest({ city, onComplete, onMiss, onReturnHub, lastRoundInfo
       {phase === 'done' && (
         <div className="mx-auto max-w-md text-center">
           <span className="inline-block -skew-x-6 rounded-lg border-2 border-ink bg-saffron px-4 py-1 text-xs font-black uppercase text-ink">
-            {correctCount > 0 && score > 0 ? 'Morning Shift Complete!' : 'Too Many Spills — Try Again!'}
+            {roundMode === 'daily'
+              ? `📅 Daily Rush · ${stateRef.current.dateKey || todayKey}`
+              : correctCount > 0 && score > 0
+                ? 'Morning Shift Complete!'
+                : 'Too Many Spills — Try Again!'}
           </span>
           <h3 className="mt-3 text-3xl font-black text-emerald-india">
             {correctCount} Sorted · {score} pts!
           </h3>
+          {roundMode === 'daily' && (
+            <div className="mt-2.5 flex flex-wrap justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleCopyDaily(correctCount, misses, score)}
+                className="sbq-btn-juice cursor-pointer rounded-lg border-2 border-ink bg-saffron px-3 py-1 text-xs font-black text-ink shadow-[2px_2px_0_#111]"
+              >
+                {copied ? 'Copied! ✓' : '📋 Copy Daily Score'}
+              </button>
+              <a
+                href={`https://wa.me/?text=${encodeURIComponent(getShareString(correctCount, misses, score))}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="sbq-btn-juice rounded-lg border-2 border-ink bg-emerald-500 px-3 py-1 text-xs font-black text-white shadow-[2px_2px_0_#111]"
+              >
+                WhatsApp Rush
+              </a>
+            </div>
+          )}
           <p className="mt-2 text-sm font-semibold text-ink/80">
             {correctCount === 0 || score === 0
               ? `Sorted ${correctCount} with ${misses} spills (0 pts) — steer across 1/2/3 to earn XP!`
@@ -545,10 +724,10 @@ function KachraGaadiQuest({ city, onComplete, onMiss, onReturnHub, lastRoundInfo
           <div className="mt-5 flex flex-wrap justify-center gap-2.5">
             <button
               type="button"
-              onClick={startRound}
-              className="-skew-x-6 cursor-pointer rounded-xl border-[3px] border-ink bg-emerald-500 px-7 py-2.5 text-sm font-black uppercase text-white shadow-[4px_4px_0_#111] hover:scale-105"
+              onClick={() => startRound('practice')}
+              className="sbq-btn-juice -skew-x-6 cursor-pointer rounded-xl border-[3px] border-ink bg-emerald-500 px-7 py-2.5 text-sm font-black uppercase text-white shadow-[4px_4px_0_#111]"
             >
-              Play Again (Space) ↻
+              {roundMode === 'daily' ? 'Practice Mix ↻' : 'Play Again (Space) ↻'}
             </button>
             {onReturnHub && (
               <button

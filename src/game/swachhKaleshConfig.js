@@ -16,6 +16,7 @@ export const DEFAULT_CITY_THEME = {
   metroColor: 0x046a38,
   truckBody: 0x046a38,
   truckTrim: 0xff9933,
+  rivalAccent: 0xfacc15,
 }
 
 export const CITY_THEMES = {
@@ -27,6 +28,7 @@ export const CITY_THEMES = {
     metroColor: 0xe11d48,
     truckBody: 0xdb2777,
     truckTrim: 0xfbbf24,
+    rivalAccent: 0xf472b6,
   },
   bengaluru: {
     roadLabel: 'HSR SILICON LOOP',
@@ -36,6 +38,7 @@ export const CITY_THEMES = {
     metroColor: 0x7e22ce,
     truckBody: 0x046a38,
     truckTrim: 0xfacc15,
+    rivalAccent: 0xa855f7,
   },
   indore: {
     roadLabel: 'RAJWADA EXPRESS',
@@ -45,6 +48,7 @@ export const CITY_THEMES = {
     metroColor: 0xd97706,
     truckBody: 0x065f46,
     truckTrim: 0xfbbf24,
+    rivalAccent: 0x38bdf8,
   },
   varanasi: {
     roadLabel: 'GHAT CORRIDOR',
@@ -54,6 +58,7 @@ export const CITY_THEMES = {
     metroColor: 0xc2410c,
     truckBody: 0xea580c,
     truckTrim: 0xfef08a,
+    rivalAccent: 0xf59e0b,
   },
   pune: {
     roadLabel: 'DECCAN RING ROAD',
@@ -63,6 +68,7 @@ export const CITY_THEMES = {
     metroColor: 0x0284c7,
     truckBody: 0x0f8a4d,
     truckTrim: 0xff9933,
+    rivalAccent: 0xfb923c,
   },
   chennai: {
     roadLabel: 'MARINA COAST ROAD',
@@ -72,6 +78,7 @@ export const CITY_THEMES = {
     metroColor: 0x0369a1,
     truckBody: 0x0284c7,
     truckTrim: 0xfbbf24,
+    rivalAccent: 0xfde047,
   },
   kolkata: {
     roadLabel: 'HOWRAH JOY ROAD',
@@ -81,6 +88,7 @@ export const CITY_THEMES = {
     metroColor: 0xca8a04,
     truckBody: 0xeab308, // iconic yellow taxi nod!
     truckTrim: 0x1f2937,
+    rivalAccent: 0xf87171,
   },
   kochi: {
     roadLabel: 'BACKWATER CAUSEWAY',
@@ -90,6 +98,7 @@ export const CITY_THEMES = {
     metroColor: 0x0891b2,
     truckBody: 0x0d9488,
     truckTrim: 0xfef08a,
+    rivalAccent: 0x2dd4bf,
   },
 }
 
@@ -126,22 +135,35 @@ export const KALESH_PICKUP_LEGEND = [
   { id: 'pichkari', icon: '🫗', label: 'Pichkari Splat', effect: 'TRAP: Splashes Screen!', ring: 'red' },
 ]
 
-// Shared Three.js disposal helper — frees InstancedMesh VBOs, geometries, materials & CanvasTextures cleanly.
+// Shared Three.js disposal helper — frees InstancedMesh VBOs, geometries, materials & CanvasTextures once.
 export function disposeThreeTree(root) {
   if (!root) return
+  const seenGeos = new Set()
+  const seenMats = new Set()
+  const seenMaps = new Set()
   root.traverse((obj) => {
     if (obj.isInstancedMesh) {
       obj.dispose()
     }
-    if (obj.geometry) {
+    if (obj.geometry && !seenGeos.has(obj.geometry)) {
+      seenGeos.add(obj.geometry)
       obj.geometry.dispose()
     }
     if (obj.material) {
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material]
       for (const m of mats) {
-        if (m.map) m.map.dispose()
-        if (m.emissiveMap) m.emissiveMap.dispose()
-        m.dispose()
+        if (m.map && !seenMaps.has(m.map)) {
+          seenMaps.add(m.map)
+          m.map.dispose()
+        }
+        if (m.emissiveMap && !seenMaps.has(m.emissiveMap)) {
+          seenMaps.add(m.emissiveMap)
+          m.emissiveMap.dispose()
+        }
+        if (!seenMats.has(m)) {
+          seenMats.add(m)
+          m.dispose()
+        }
       }
     }
   })

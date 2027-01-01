@@ -62,6 +62,7 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
     chaiTime: 0,
     invertTime: 0,
     splatTime: 0,
+    draftPct: 0,
     elapsed: 0,
   })
   const [result, setResult] = useState(null)
@@ -114,6 +115,7 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
       chaiTime: 0,
       invertTime: 0,
       splatTime: 0,
+      draftPct: 0,
       elapsed: 0,
     })
     controlRef.current.phase = 'countdown'
@@ -202,7 +204,7 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
     const playerRig = buildPlayerTruck(theme)
     scene.add(playerRig.group)
 
-    const rival = buildRivalBuggy()
+    const rival = buildRivalBuggy(theme)
     scene.add(rival)
 
     // Spawn dynamic objects containers
@@ -298,6 +300,8 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
       chaiTime: 0,
       invertTime: 0,
       splatTime: 0,
+      draftCharge: 0,
+      draftCooldown: 0,
       shake: 0,
       countdown: 3,
       lastBeat: 4,
@@ -321,6 +325,8 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
       sim.chaiTime = 0
       sim.invertTime = 0
       sim.splatTime = 0
+      sim.draftCharge = 0
+      sim.draftCooldown = 0
       sim.shake = 0
       sim.countdown = 3.0
       sim.lastBeat = 4
@@ -504,11 +510,37 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
         if (sim.chaiTime > 0) sim.chaiTime = Math.max(0, sim.chaiTime - dt)
         if (sim.invertTime > 0) sim.invertTime = Math.max(0, sim.invertTime - dt)
         if (sim.splatTime > 0) sim.splatTime = Math.max(0, sim.splatTime - dt)
+        if (sim.draftCooldown > 0) sim.draftCooldown = Math.max(0, sim.draftCooldown - dt)
         if (sim.shake > 0) sim.shake = Math.max(0, sim.shake - dt * 2.5)
         if (sim.rivalStun > 0) sim.rivalStun = Math.max(0, sim.rivalStun - dt)
 
-        // Speed & acceleration: coasting caps at 26 m/s so AFK loses; pressing W/↑ hits 44 m/s (64 w/ Chai)!
-        const cruiseCap = inputRef.current.up ? 44 : 26
+        // Slipstream Drafting behind rival buggy (Delivery Kalesh chase feel!)
+        const distBehindRival = sim.pz - sim.rivalZ
+        const alignedWithRival = Math.abs(sim.px - sim.rivalX) < 3.0
+        const canDraft =
+          sim.rivalStun <= 0 &&
+          sim.draftCooldown <= 0 &&
+          inputRef.current.up &&
+          sim.speed >= 28 &&
+          alignedWithRival &&
+          distBehindRival >= 6 &&
+          distBehindRival <= 26
+        if (canDraft) {
+          sim.draftCharge = Math.min(1, sim.draftCharge + dt * 0.9)
+          if (sim.draftCharge >= 1) {
+            sim.draftCharge = 0
+            sim.draftCooldown = 2.0
+            sim.score += 30
+            sim.chaiTime = Math.max(sim.chaiTime, 0.8)
+            playDriftWhoosh()
+            showToast('💨 +30 SLIPSTREAM BOOST!', 'horn')
+          }
+        } else {
+          sim.draftCharge = Math.max(0, sim.draftCharge - dt * 0.65)
+        }
+
+        // Speed & acceleration: coasting caps at 26 m/s so AFK loses; pressing W/↑ hits 44 m/s (49 drafting, 64 w/ Chai)!
+        const cruiseCap = inputRef.current.up ? (canDraft ? 49 : 44) : 26
         const maxSpeed = sim.chaiTime > 0 ? 64 : cruiseCap
         const accel = inputRef.current.up ? 50 : inputRef.current.down ? -55 : 18
         if (sim.speed > maxSpeed && !inputRef.current.down) {
@@ -758,6 +790,7 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
             chaiTime: sim.chaiTime,
             invertTime: sim.invertTime,
             splatTime: sim.splatTime,
+            draftPct: Math.round(sim.draftCharge * 100),
             elapsed: sim.elapsed,
           })
         }
@@ -883,6 +916,20 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
             <div className="text-right text-xs font-black text-saffron">
               {hud.score} pts
             </div>
+            {hud.draftPct > 0 && (
+              <div className="mt-1">
+                <div className="flex justify-between text-[9px] font-black text-sky-300">
+                  <span>💨 DRAFT</span>
+                  <span>{hud.draftPct}%</span>
+                </div>
+                <div className="mt-0.5 h-1.5 w-full overflow-hidden rounded-full bg-white/20">
+                  <div
+                    className="h-full rounded-full bg-sky-400 transition-all duration-75"
+                    style={{ width: `${hud.draftPct}%` }}
+                  />
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -1108,9 +1155,19 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
               onPointerUp={() => triggerTouch('drift', false)}
               onPointerLeave={() => triggerTouch('drift', false)}
               onPointerCancel={() => triggerTouch('drift', false)}
-              className="cursor-pointer rounded-xl border-2 border-ink bg-amber-300 px-3 py-2.5 text-xs font-black text-ink shadow-[2px_2px_0_#111] active:scale-95"
+              className="sbq-btn-juice cursor-pointer rounded-xl border-2 border-ink bg-amber-300 px-3 py-2.5 text-xs font-black text-ink shadow-[2px_2px_0_#111]"
             >
               ⚡ Drift
+            </button>
+            <button
+              type="button"
+              onPointerDown={() => triggerTouch('up', true)}
+              onPointerUp={() => triggerTouch('up', false)}
+              onPointerLeave={() => triggerTouch('up', false)}
+              onPointerCancel={() => triggerTouch('up', false)}
+              className="sbq-btn-juice cursor-pointer rounded-xl border-2 border-ink bg-emerald-400 px-3 py-2.5 text-xs font-black text-ink shadow-[2px_2px_0_#111]"
+            >
+              ⛽ Gas
             </button>
           </div>
           <div className="flex items-center gap-1.5">

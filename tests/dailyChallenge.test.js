@@ -2,9 +2,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   buildDailyEmojiGrid,
+  buildDailyKachraShareText,
   buildDailyShareText,
+  loadDailyKachraResult,
   loadDailyTamashaResult,
+  pickDailyKachraSequence,
   pickDailyScenarios,
+  saveDailyKachraResult,
   saveDailyTamashaResult,
   seededShuffle,
 } from '../src/engine/dailyChallenge.js'
@@ -102,6 +106,52 @@ test('saveDailyTamashaResult & loadDailyTamashaResult scope per account and roll
     const fallbackShare = buildDailyShareText({ dateKey: '2026-12-28', cityName: 'Indore', results: [], origin: '' })
     assert.equal(fallbackShare.includes('\n\n'), false)
     assert.match(fallbackShare, /https:\/\/swachh-bharat-quest\.vercel\.app\//)
+  } finally {
+    restore()
+  }
+})
+
+test('pickDailyKachraSequence is deterministic, avoids consecutive same lanes, and handles empty input', () => {
+  const items = [
+    { name: 'Banana', bin: 'wet' },
+    { name: 'Bottle', bin: 'dry' },
+    { name: 'Battery', bin: 'hazardous' },
+  ]
+  const seqA = pickDailyKachraSequence(items, '2027-01-01', 18)
+  const seqB = pickDailyKachraSequence(items, '2027-01-01', 18)
+  const seqNextDay = pickDailyKachraSequence(items, '2027-01-02', 18)
+
+  assert.equal(seqA.length, 18)
+  assert.deepEqual(seqA, seqB)
+  assert.notDeepEqual(seqA, seqNextDay)
+  for (let i = 1; i < seqA.length; i++) {
+    assert.notEqual(seqA[i].lane, seqA[i - 1].lane)
+  }
+  assert.deepEqual(pickDailyKachraSequence([], '2027-01-01', 10), [])
+})
+
+test('buildDailyKachraShareText & daily kachra storage scope cleanly per account/date', () => {
+  const restore = installMemoryStorage()
+  try {
+    saveDailyKachraResult('uid-k1', '2027-01-01', { sorted: 11, misses: 1, score: 620 })
+    const saved = loadDailyKachraResult('uid-k1', '2027-01-01')
+    assert.equal(saved.sorted, 11)
+    assert.equal(saved.score, 620)
+    assert.equal(loadDailyKachraResult('uid-k1', '2027-01-02'), null)
+    assert.equal(loadDailyKachraResult('guest', '2027-01-01'), null)
+
+    const text = buildDailyKachraShareText({
+      dateKey: '2027-01-01',
+      cityName: 'Indore\u0007',
+      sorted: 11,
+      misses: 1,
+      score: 620,
+      origin: '',
+    })
+    assert.match(text, /Gaadiwala Daily 2027-01-01 · Indore 11 sorted \(620 pts\)/)
+    assert.match(text, /♻️/)
+    assert.match(text, /https:\/\/swachh-bharat-quest\.vercel\.app\//)
+    assert.ok(!text.includes('\u0007'))
   } finally {
     restore()
   }
