@@ -11,20 +11,13 @@ function getScopedCustomCitiesKey(scope = 'guest') {
   return scope && scope !== 'guest' ? `${CUSTOM_CITIES_KEY}:${scope}` : CUSTOM_CITIES_KEY
 }
 
-// Instant offline catalog of major Indian cities (0ms search, zero API calls!).
+// Instant offline catalog of additional major Indian cities (0ms search, zero API calls!).
+// Starter 16 cities live in src/data/cities/*.json and are auto-merged by AuthModal.
 export const POPULAR_INDIAN_CITIES = [
-  { name: 'Mumbai', state: 'Maharashtra', nickname: 'City of Dreams', lat: 19.076, lng: 72.8777, landmark: 'Marine Drive Promenade' },
-  { name: 'Delhi', state: 'Delhi NCR', nickname: 'The Capital', lat: 28.6139, lng: 77.209, landmark: 'India Gate Kartavya Path' },
-  { name: 'Hyderabad', state: 'Telangana', nickname: 'City of Pearls', lat: 17.385, lng: 78.4867, landmark: 'Hussain Sagar Tank Bund' },
-  { name: 'Ahmedabad', state: 'Gujarat', nickname: 'Heritage City', lat: 23.0225, lng: 72.5714, landmark: 'Sabarmati Riverfront' },
-  { name: 'Surat', state: 'Gujarat', nickname: 'Diamond City', lat: 21.1702, lng: 72.8311, landmark: 'Dumas Coastal Strip' },
-  { name: 'Lucknow', state: 'Uttar Pradesh', nickname: 'City of Nawabs', lat: 26.8467, lng: 80.9462, landmark: 'Gomti Riverfront Park' },
-  { name: 'Bhopal', state: 'Madhya Pradesh', nickname: 'City of Lakes', lat: 23.2599, lng: 77.4126, landmark: 'Upper Lake VIP Road' },
   { name: 'Patna', state: 'Bihar', nickname: 'Ancient Pataliputra', lat: 25.5941, lng: 85.1376, landmark: 'Ganga Marine Drive' },
   { name: 'Mysuru', state: 'Karnataka', nickname: 'Palace City', lat: 12.2958, lng: 76.6394, landmark: 'Mysore Palace Plaza' },
   { name: 'Guwahati', state: 'Assam', nickname: 'Gateway to Northeast', lat: 26.1445, lng: 91.7362, landmark: 'Brahmaputra Heritage Ghat' },
   { name: 'Udaipur', state: 'Rajasthan', nickname: 'City of Lakes', lat: 24.5854, lng: 73.7125, landmark: 'Fateh Sagar Lakefront' },
-  { name: 'Chandigarh', state: 'Chandigarh', nickname: 'The City Beautiful', lat: 30.7333, lng: 76.7794, landmark: 'Sukhna Lake Promenade' },
   { name: 'Visakhapatnam', state: 'Andhra Pradesh', nickname: 'Jewel of East Coast', lat: 17.6868, lng: 83.2185, landmark: 'RK Beach Boulevard' },
   { name: 'Nagpur', state: 'Maharashtra', nickname: 'Orange City', lat: 21.1458, lng: 79.0882, landmark: 'Futala Lake Square' },
   { name: 'Coimbatore', state: 'Tamil Nadu', nickname: 'Manchester of South', lat: 11.0168, lng: 76.9558, landmark: 'Race Course Loop' },

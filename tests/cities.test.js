@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { validateCitiesDir } from '../scripts/validateCities.mjs'
+import { MONUMENT_CITY_IDS } from '../src/game/landmarkMonuments.js'
 import { normalizeCoordinates } from '../src/services/leaderboardService.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -20,5 +21,6 @@ test('all starter city JSON files pass schema validation without legacy budgets'
     const city = JSON.parse(fs.readFileSync(path.join(CITIES_DIR, file), 'utf8'))
     assert.equal('budgetLakhs' in city.stats, false, `${file} should remain budget-free`)
     assert.ok(normalizeCoordinates(city.coordinates), `${file} coordinates should stay in India bounds`)
+    assert.ok(MONUMENT_CITY_IDS.includes(city.id), `${file} should have a matching monument silhouette`)
   }
 })

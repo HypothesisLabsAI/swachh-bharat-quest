@@ -71,7 +71,7 @@ function CityStatsPanel({ cities, selectedCity, onSelectCity }) {
         <p className="mb-2 text-[11px] font-black uppercase tracking-wider text-ink/55">
           Select a City ({cities.length})
         </p>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto pr-1">
           {cities.map((city) => {
             const cityTier = getCleanlinessTier(city.stats.cleanlinessScore)
             const cityProg = getLevelProgressFromXp(city.totalXp || 0)

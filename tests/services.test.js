@@ -145,7 +145,7 @@ test('citySearchService handles slugs, unsigned hashes, offline directory, and p
     assert.equal(custom.isCustom, true)
     assert.equal('budgetLakhs' in custom.stats, false)
 
-    const dirRes = await searchIndianCities('Mumbai')
+    const dirRes = await searchIndianCities('Mysuru')
     assert.equal(dirRes.source, 'directory')
     assert.ok(dirRes.results.length >= 1)
     assert.equal(fetchCalled, 0)

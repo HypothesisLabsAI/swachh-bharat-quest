@@ -19,7 +19,7 @@ An open-source Indian civic-arcade web game built around real **Swachh Surveksha
 | `🏙️` | **Mera Shehar 3D** | Explore a procedurally generated animated 3D city that visibly clears smog, trash piles, and murky water across **50 levels**. Click glowing beacons to launch games! |
 | `🏎️` | **Galli Race 3D** | Three.js 3D street-chaos race (`Day/Night`, metro train, glowing desi shops). Dodge **VIP cows** (`H` horn), grab **Garam Chai** turbo, avoid **Nimbu Mirchi** & **Pichkari Splat** traps, and throw **₹500 E-Challans** (`Space`)! |
 | `🚦` | **Batti Tod Mat** | Stop before the zebra line on **RED**, drive on **GREEN**, yield to cows & pedestrians, and click wrong-side scooters & window-litterers to issue challans. |
-| `🩴` | **Chappal & Challan** | Aim-and-shoot flying chappals & water cannons against animated litter-bug sprites & the **Plastic King Boss** across 8 city-distinct monuments (`CHALLAN ₹500!` combos up to `x8`). |
+| `🩴` | **Chappal & Challan** | Aim-and-shoot flying chappals & water cannons against animated litter-bug sprites & the **Plastic King Boss** across **16 city-distinct monuments** (`CHALLAN ₹500!` combos up to `x8`). |
 | `🚛` | **Gaadiwala Aaya!** | Steer the rolling Kachra Gaadi (Keys `1/2/3` or touch bins) to catch & sort falling Wet, Dry, and Hazardous bags before they hit the street! |
 | `🌊` | **Nala Safai Rush** | Real-time 20-second monsoon surge blitz—rapidly blast all 4 storm drains past the `40%` dashed clear line before peak rain hits! |
 | `🎤` | **Swachh Tamasha** | Rapid-fire 30-second **Swachh Survekshan** Nukkad Show with 3 realistic Hinglish options & live host punchlines! |
@@ -136,14 +136,18 @@ swachh-bharat-quest/
 │   │   └── LeaderboardPanel.jsx        # Dual Rankings + City Rivalry strip
 │   ├── data/cities/
 │   │   ├── index.js                    # Auto-loads *.json via import.meta.glob
-│   │   └── *.json                      # 8 starter cities (budget-free schema)
+│   │   └── *.json                      # 16 starter cities (budget-free schema)
 │   ├── engine/
 │   │   ├── cleanlinessEngine.js        # Pure JS scorers for all 6 games
+│   │   ├── dailyChallenge.js           # Date-seeded dailies, deep links & Weekly Cup
 │   │   └── progressionEngine.js        # 50-level XP curve, zones, hurdles & streaks
 │   ├── game/
-│   │   ├── swachhKaleshConfig.js       # Procedural 3D city palettes & disposal helper
-│   │   ├── kaleshWorldBuilder.js       # Instanced 3D street props & cached shop signs
+│   │   ├── landmarkMonuments.js        # 16 procedural city monument silhouettes
+│   │   ├── swachhKaleshConfig.js       # 16 city palettes, weather moods & disposal helper
+│   │   ├── kaleshWorldBuilder.js       # Instanced 3D street props, rain & ghost racer
 │   │   └── kaleshMinimap.js            # 2D circular GPS radar minimap renderer
+│   ├── utils/
+│   │   └── scorecardCanvas.js          # Lazy 1080×1350 PNG Scorecard generator
 │   └── services/
 │       ├── authService.js              # Firebase Auth / PBKDF2-SHA256 + lockout
 │       ├── citySearchService.js        # Offline catalog + cached OSM Nominatim
@@ -156,7 +160,7 @@ swachh-bharat-quest/
 
 ## Contributing
 
-Want to add your hometown as a built-in starter city (alongside Bengaluru, Chennai, Indore, Jaipur, Kochi, Kolkata, Pune, and Varanasi) or build a new feature? Check out **[`CONTRIBUTING.md`](./CONTRIBUTING.md)**!
+Want to add your hometown as a built-in starter city (alongside 16 cities including Mumbai, Delhi, Bengaluru, Chennai, Hyderabad, Indore, Jaipur, Surat, Bhopal, Ahmedabad, Chandigarh, Lucknow, Kochi, Kolkata, Pune, and Varanasi) or build a new feature? Check out **[`CONTRIBUTING.md`](./CONTRIBUTING.md)**!
 
 ---
 

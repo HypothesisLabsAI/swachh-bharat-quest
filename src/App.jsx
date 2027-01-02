@@ -74,8 +74,8 @@ import GameHudBar from './components/GameHudBar'
 import GameVfxOverlay from './components/GameVfxOverlay'
 import GameInstructions from './components/GameInstructions'
 import CityStatsPanel from './components/CityStatsPanel'
-import LeaderboardPanel from './components/LeaderboardPanel'
 
+const LeaderboardPanel = lazy(() => import('./components/LeaderboardPanel'))
 const AuthModal = lazy(() => import('./components/AuthModal'))
 const SoundboardModal = lazy(() => import('./components/SoundboardModal'))
 const CityHub3D = lazy(() => import('./components/CityHub3D'))
@@ -1468,21 +1468,29 @@ function App() {
           </div>
         </div>
 
-        <LeaderboardPanel
-          entries={leaderboardEntries}
-          users={userLeaderboard}
-          liveCities={liveCities}
-          selectedCityId={selectedCity?.id}
-          onSelectCity={handleSelectCity}
-          sessionUser={sessionUser}
-          onOpenAuth={() => setShowAuthModal(true)}
-          mode={leaderboardMode}
-          pendingCount={pendingEvents.length}
-          isSyncing={isSyncing}
-          syncMessage={syncMessage}
-          onSyncBatch={handleSyncBatch}
-          onResetLocal={handleResetLocalBoard}
-        />
+        <Suspense
+          fallback={
+            <div className="flex h-40 w-full items-center justify-center rounded-3xl border-[3px] border-ink bg-white text-xs font-black text-emerald-india shadow-[5px_5px_0_#1F2A24]">
+              Loading Rankings...
+            </div>
+          }
+        >
+          <LeaderboardPanel
+            entries={leaderboardEntries}
+            users={userLeaderboard}
+            liveCities={liveCities}
+            selectedCityId={selectedCity?.id}
+            onSelectCity={handleSelectCity}
+            sessionUser={sessionUser}
+            onOpenAuth={() => setShowAuthModal(true)}
+            mode={leaderboardMode}
+            pendingCount={pendingEvents.length}
+            isSyncing={isSyncing}
+            syncMessage={syncMessage}
+            onSyncBatch={handleSyncBatch}
+            onResetLocal={handleResetLocalBoard}
+          />
+        </Suspense>
       </main>
 
       <footer className="py-4 text-center text-xs text-ink/60 border-t border-cream-warm">
