@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getCleanlinessTier } from '../data/cities'
+import { getWeeklyCupInfo } from '../engine/dailyChallenge'
 import {
   MAX_CITY_LEVEL,
   getLevelProgressFromXp,
@@ -46,6 +47,7 @@ function LeaderboardPanel({
   const liveById = Object.fromEntries(liveCities.map((c) => [c.id, c]))
   const rankedCities = rankLeaderboardEntries(entries)
   const rankedUsers = rankUserEntries(users, gameFilter)
+  const weeklyCup = getWeeklyCupInfo()
   const isFirebase = mode === 'firebase'
   const isCloudMode = isFirebase || isFirebaseConfigured
 
@@ -249,6 +251,15 @@ function LeaderboardPanel({
 
       {boardTab === 'cities' && (
         <>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-ink/20 bg-gradient-to-r from-amber-100 via-cream to-emerald-50 px-3.5 py-2 text-[11px] font-black text-ink">
+            <span>
+              🏆 Weekly City Cup · <span className="text-emerald-india">{weeklyCup.cupId}</span>
+              {rankedCities[0] ? ` · Top Overall: ${rankedCities[0].name}` : ''}
+            </span>
+            <span className="rounded-md border border-ink/20 bg-white px-2 py-0.5 text-[10px] font-black text-saffron-deep">
+              Resets in {weeklyCup.countdownLabel}
+            </span>
+          </div>
           {rivalryBanner && (
             <div
               className={`mt-3 rounded-xl border-2 px-3.5 py-2 text-xs font-black ${

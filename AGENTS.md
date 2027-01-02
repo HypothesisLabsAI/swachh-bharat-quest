@@ -14,29 +14,29 @@ Act as a patient, step-by-step coding mentor. The developer is a beginner buildi
 8. **Use the Virtual Studio Roles (`.agents/skills/`):** For specialized production tasks (PRD, balancing, UX/art, 3D/backend engineering, code/game/security review, QA, release, growth, or support), activate the matching role skill documented in [`.agents/README.md`](./.agents/README.md).
 
 ## Game Concept
-**Swachh Bharat Quest** is an original Indian civic-arcade & strategy web game (not a generic endless runner). Players register with any Indian city (8 starter cities + OpenStreetMap Nominatim search), explore **Mera Shehar 3D**, play **6 fast Hinglish mini-games** (*Galli Race 3D*, *Batti Tod Mat*, *Chappal & Challan*, *Gaadiwala Aaya!*, *Nala Safai Rush*, and *Swachh Tamasha*), clear automatic dirt hurdles across **50 hard levels** (zero municipal budget micromanagement), maintain **Daily Swachh Streaks**, and climb dual **City Rankings** and **Top Citizens** leaderboards.
+**Swachh Bharat Quest** is an original Indian civic-arcade & strategy web game (not a generic endless runner). Players register with any Indian city (**16 starter cities** + OpenStreetMap Nominatim search), explore **Mera Shehar 3D**, play **6 fast Hinglish mini-games** (*Galli Race 3D*, *Batti Tod Mat*, *Chappal & Challan*, *Gaadiwala Aaya!*, *Nala Safai Rush*, and *Swachh Tamasha*), clear automatic dirt hurdles across **50 hard levels** (zero municipal budget micromanagement), maintain **Daily Swachh Streaks**, compete in the **Weekly City Cup**, and climb dual **City Rankings** and **Top Citizens** leaderboards.
 
 ## Roadmap (Update checkmarks as we finish)
 - [x] **Milestone 0:** React + Vite + Tailwind setup, welcome screen, and first GitHub push.
-- [x] **Milestone 1:** Interactive India map (`src/components/IndiaMap.jsx`) using `react-leaflet` with 4 starter cities (now **8 starter cities** + dynamic custom-city map pins).
+- [x] **Milestone 1:** Interactive India map (`src/components/IndiaMap.jsx`) using `react-leaflet` with 4 starter cities (now **16 starter cities** + dynamic custom-city map pins).
 - [x] **Milestone 2:** Core Cleanliness Engine (`src/engine/cleanlinessEngine.js`) + civic dilemma / rapid-fire *Swachh Tamasha* quest.
-- [x] **Milestone 3:** 50-level XP progression (`src/engine/progressionEngine.js`), **Chappal & Challan** landmark defense (animated sprites + boss + 8 city monuments), **Gaadiwala Aaya!**, **Nala Safai Rush**, **Batti Tod Mat**, and **Galli Race 3D**.
+- [x] **Milestone 3:** 50-level XP progression (`src/engine/progressionEngine.js`), **Chappal & Challan** landmark defense (animated sprites + boss + city monuments), **Gaadiwala Aaya!**, **Nala Safai Rush**, **Batti Tod Mat**, and **Galli Race 3D**.
 - [x] **Milestone 4:** Firebase Spark Plan integration (Email/Password `@user_id` + Anonymous guest auth, single-doc City & User leaderboards, chunked transactions, hardened `firestore.rules`).
 - [x] **Milestone 5:** Open-source docs (`README.md`, `CONTRIBUTING.md`), live Vercel deployment, Desi Soundboard Mixer, `node --test` CI suite, and GitHub Actions workflow.
 
 ## Online Competitive Benchmark Scorecard (PM Tracking)
-| Benchmark Class | Top Online Reference | Implemented in Swachh Bharat Quest | Next Gap / Candidate (Sprint 8+) |
+| Benchmark Class | Top Online Reference | Implemented in Swachh Bharat Quest | Next Gap / Candidate (Sprint 9+) |
 | :--- | :--- | :--- | :--- |
-| **Indian Street Chaos** | `deliverykalesh.org` | City-specific 3D roadside props (ghat diyas, jharokha arches, tech arches, lanterns, tram wires), rival buggy accents/spoilers, Slipstream drafting (`+30`), Chai turbo FOV warp, Near-Miss (`+40`), Pichkari splat, Nimbu Mirchi, VIP Cow honk, E-Challan shots | Dynamic oncoming traffic waves + city-themed weather moods (monsoon mist / golden dusk) |
-| **Instant HTML5 Arcade** | Poki / CrazyGames | 30–45s loops, 1-tap `Quick Play Hurdle` CTA, `.sbq-btn-juice` squish/spring feedback, first-3s visual control hints, pentatonic combo pitch curve, `Pause (P/Esc)`, hitstop freeze, floating popups, `Triple-Chappal`, instant `Enter`/`Space` retry | Audio mute/sfx polish on mobile autoplay + ghost personal-best racer marker |
-| **Daily Viral Loop** | Wordle / Worldle / Connections | Date-seeded **Aaj Ka Tamasha** (`🟩🟥🟩🟩🟩`), Date-seeded **Gaadiwala Daily Rush** (`♻️`/`⚠️`), Daily 3-Goal Streak (`+150 XP`), `1080×1350` PNG Scorecard with **Daily Streak Legend/Champion badge** | Weekly City Cup reset + shareable friend challenge URL params |
+| **Indian Street Chaos** | `deliverykalesh.org` | 16-city 3D themes + weather moods (`monsoon-mist` 3D rain, `golden-dusk`, `coastal-haze`, `crisp-morning`), dynamic oncoming traffic waves, city-specific roadside props, rival buggy accents/spoilers, Slipstream drafting, Chai turbo FOV warp, Near-Miss (`+40`), Pichkari/Nimbu traps, VIP Cow honk, E-Challan shots | City monument silhouettes for the 8 newly added cities (`mumbai`, `delhi`, `hyderabad`, `lucknow`, `surat`, `bhopal`, `ahmedabad`, `chandigarh`) in `Chappal & Challan` |
+| **Instant HTML5 Arcade** | Poki / CrazyGames | 30–45s loops, **Personal-Best Ghost Racer** (`👻 PB`), 1-tap `Quick Play Hurdle` CTA, `.sbq-btn-juice` squish/spring, first-3s visual hints, pentatonic combo pitch curve, `Pause (P/Esc)`, hitstop freeze, floating popups, `Triple-Chappal`, instant `Enter`/`Space` retry | Mobile autoplay SFX unlock polish + replay stats comparison |
+| **Daily Viral Loop** | Wordle / Worldle / Connections | Date-seeded **Aaj Ka Tamasha** (`🟩🟥🟩🟩🟩`), Date-seeded **Gaadiwala Daily Rush** (`♻️`/`⚠️`), **Weekly City Cup** countdown banner, **challenge deep-link URLs** (`?city=&game=`), Daily 3-Goal Streak (`+150 XP`), `1080×1350` PNG Scorecard with **Daily Streak badges** | Firebase-persisted weekly cup champion archive + community city PRs |
 
 ## Current Status & Resume Point
-- **Last Updated:** 2027-01-01
-- **Active Branch:** `main` (Sprint 7 completed on top of live-verified `e54eee1`: adds city-specific `InstancedMesh` 3D roadside props across all 8 themes, first-3s visual control hints in `Galli Race 3D` & `Chappal & Challan`, pentatonic major-scale combo pitch curve in `soundEngine.js`, Daily Streak badges on the PNG Scorecard, and `tests/appSmoke.test.js` static TDZ hook-order guard).
-- **Git State:** Sprint 7 verification in progress — `.env.local` strictly gitignored, zero API keys or private credentials in Git history.
+- **Last Updated:** 2027-01-02
+- **Active Branch:** `main` (Sprint 8 completed on top of `8f2c2b3`: expands starter cities `8 → 16`, adds city `weatherMood` palettes + 3D monsoon rain, dynamic oncoming traffic waves, translucent **Personal-Best Ghost Racer**, **Weekly City Cup** banner, and safe `?city=&game=` deep-link sharing).
+- **Git State:** Sprint 8 review & verification in progress — `.env.local` strictly gitignored, zero API keys or private credentials in Git history.
 - **Live Cloud Infrastructure:**
   - **Firebase Spark Plan project:** `swachh-bharat-quest` (`asia-south1` Mumbai, Auth `Email/Password` + `Anonymous`, `swachh-web`, `swachh-bharat-quest.vercel.app` Authorized Domain, final tightened `firestore.rules` published with `0` errors).
   - **Vercel Production (`https://swachh-bharat-quest.vercel.app/`):** Auto-deploys `main` with `Live · Firebase`, strict CSP, PNG Scorecard (`Save PNG`), Desi Soundboard Mixer, Daily Seed challenges, and mobile-verified `390×844` layout.
 - **Next Milestone / Release Check:**
-  - Verify Sprint 7 live on Vercel, then plan **Sprint 8** (dynamic weather/traffic waves, Weekly City Cup reset, or community city PRs via `CONTRIBUTING.md`).
+  - Verify Sprint 8 + `8f2c2b3` mobile hint live on Vercel, then optionally add unique monument silhouettes for the 8 new cities in `Chappal & Challan` and welcome community city PRs via `CONTRIBUTING.md`.

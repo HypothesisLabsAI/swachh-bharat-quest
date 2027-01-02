@@ -1,0 +1,19 @@
+{
+  "id": "mumbai",
+  "name": "Mumbai",
+  "state": "Maharashtra",
+  "nickname": "City of Dreams",
+  "coordinates": [19.076, 72.8777],
+  "stats": {
+    "population": 12442373,
+    "cleanlinessScore": 64,
+    "wasteSegregationRate": 58,
+    "waterConservationScore": 52,
+    "publicParticipation": 66
+  },
+  "landmark": {
+    "id": "gateway-marine-promenade",
+    "name": "Gateway & Marine Promenade",
+    "description": "Keep the iconic Arabian Sea promenade spotless with plastic-free kiosks, wet/dry sorting bays, and monsoon drain clearing."
+  }
+}

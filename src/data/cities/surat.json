@@ -1,0 +1,19 @@
+{
+  "id": "surat",
+  "name": "Surat",
+  "state": "Gujarat",
+  "nickname": "Diamond City",
+  "coordinates": [21.1702, 72.8311],
+  "stats": {
+    "population": 4467797,
+    "cleanlinessScore": 86,
+    "wasteSegregationRate": 88,
+    "waterConservationScore": 78,
+    "publicParticipation": 85
+  },
+  "landmark": {
+    "id": "tapi-riverfront-walk",
+    "name": "Tapi Riverfront Walk",
+    "description": "Defend Surat's Swachh Survekshan crown with automated sorting points, clean riverfront ghats, and spotless market lanes."
+  }
+}

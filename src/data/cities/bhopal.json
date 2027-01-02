@@ -1,0 +1,19 @@
+{
+  "id": "bhopal",
+  "name": "Bhopal",
+  "state": "Madhya Pradesh",
+  "nickname": "City of Lakes",
+  "coordinates": [23.2599, 77.4126],
+  "stats": {
+    "population": 1798218,
+    "cleanlinessScore": 80,
+    "wasteSegregationRate": 79,
+    "waterConservationScore": 76,
+    "publicParticipation": 77
+  },
+  "landmark": {
+    "id": "upper-lake-promenade",
+    "name": "Upper Lake Promenade",
+    "description": "Protect Bhopal's iconic lakefront by stopping plastic runoff, maintaining clear storm drains, and promoting compost gardens."
+  }
+}

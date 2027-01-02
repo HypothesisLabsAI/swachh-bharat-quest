@@ -212,6 +212,52 @@ export function buildRivalBuggy(theme = null) {
   return g
 }
 
+// Translucent cyan ghost truck for racing your own Personal Best pace!
+export function buildGhostTruck() {
+  const g = new THREE.Group()
+  const ghostMat = new THREE.MeshBasicMaterial({
+    color: 0x38bdf8,
+    transparent: true,
+    opacity: 0.34,
+    depthWrite: false,
+  })
+  const wireMat = new THREE.MeshBasicMaterial({
+    color: 0xe0f2fe,
+    wireframe: true,
+    transparent: true,
+    opacity: 0.55,
+  })
+  const bodyGeo = new THREE.BoxGeometry(2.3, 1.85, 4.7)
+  const body = new THREE.Mesh(bodyGeo, ghostMat)
+  body.position.set(0, 1.35, 0)
+  const wire = new THREE.Mesh(bodyGeo, wireMat)
+  wire.position.set(0, 1.35, 0)
+  g.add(body, wire)
+  g.visible = false
+  return g
+}
+
+// Single lightweight Points particle system for monsoon city rain.
+export function buildMonsoonRain(count = 260) {
+  const positions = new Float32Array(count * 3)
+  for (let i = 0; i < count; i++) {
+    positions[i * 3] = (Math.random() - 0.5) * 44
+    positions[i * 3 + 1] = Math.random() * 22
+    positions[i * 3 + 2] = (Math.random() - 0.5) * 70
+  }
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+  const mat = new THREE.PointsMaterial({
+    color: 0xe0f2fe,
+    size: 0.28,
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false,
+  })
+  const points = new THREE.Points(geo, mat)
+  return points
+}
+
 // Build glowing pickup / trap item with signature ground ring!
 export function buildPickupMesh(type) {
   const g = new THREE.Group()

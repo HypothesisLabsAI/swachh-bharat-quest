@@ -12,7 +12,7 @@ const CITIES_DIR = path.resolve(__dirname, '../src/data/cities')
 test('all starter city JSON files pass schema validation without legacy budgets', () => {
   const { validCount, fileCount, errors } = validateCitiesDir(CITIES_DIR)
   assert.deepEqual(errors, [])
-  assert.ok(fileCount >= 8, `Expected >= 8 starter cities, found ${fileCount}`)
+  assert.ok(fileCount >= 16, `Expected >= 16 starter cities, found ${fileCount}`)
   assert.equal(validCount, fileCount)
 
   const jsonFiles = fs.readdirSync(CITIES_DIR).filter((f) => f.endsWith('.json'))

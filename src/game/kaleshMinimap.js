@@ -51,7 +51,7 @@ export function drawKaleshMinimap(canvas, { sim, pickups, obstacles, raceLength 
     if (obs.hit || obs.clearedByHorn) continue
     const odz = obs.z - sim.pz
     if (odz > 25 || odz < -180) continue
-    ctx.fillStyle = obs.kind === 'cow' ? '#f8fafc' : '#facc15'
+    ctx.fillStyle = obs.kind === 'cow' ? '#f8fafc' : obs.oncoming ? '#f97316' : '#facc15'
     ctx.fillRect(cx + obs.x * scaleX - 2.8, cy + 28 + odz * scaleZ - 2.8, 5.6, 5.6)
   }
 

@@ -1,11 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  buildChallengeUrl,
   buildDailyEmojiGrid,
   buildDailyKachraShareText,
   buildDailyShareText,
+  getWeeklyCupInfo,
   loadDailyKachraResult,
   loadDailyTamashaResult,
+  parseChallengeParams,
   pickDailyKachraSequence,
   pickDailyScenarios,
   saveDailyKachraResult,
@@ -155,4 +158,44 @@ test('buildDailyKachraShareText & daily kachra storage scope cleanly per account
   } finally {
     restore()
   }
+})
+
+test('parseChallengeParams & buildChallengeUrl allowlist valid city/game deep links', () => {
+  assert.deepEqual(
+    parseChallengeParams('?city=Mumbai&game=kalesh'),
+    { cityId: 'mumbai', gameId: 'kalesh' },
+  )
+  assert.deepEqual(
+    parseChallengeParams('?city=<script>&game=evil'),
+    { cityId: '', gameId: '' },
+  )
+  assert.deepEqual(
+    parseChallengeParams('?city=--bad--&game=kalesh'),
+    { cityId: '', gameId: 'kalesh' },
+  )
+  assert.equal(
+    buildChallengeUrl('https://swachh-bharat-quest.vercel.app/', 'jaipur', 'kalesh'),
+    'https://swachh-bharat-quest.vercel.app/?city=jaipur&game=kalesh',
+  )
+  assert.equal(
+    buildChallengeUrl('https://swachh-bharat-quest.vercel.app', 'jaipur', 'hub'),
+    'https://swachh-bharat-quest.vercel.app/?city=jaipur',
+  )
+  assert.equal(
+    buildChallengeUrl('javascript:alert(1)', 'jaipur', 'kalesh'),
+    'https://swachh-bharat-quest.vercel.app/?city=jaipur&game=kalesh',
+  )
+})
+
+test('getWeeklyCupInfo uses ISO Mon-Sun weeks cleanly across Sunday/Monday & Jan 1', () => {
+  const sun = getWeeklyCupInfo(new Date(2027, 0, 3, 23, 30, 0))
+  const mon = getWeeklyCupInfo(new Date(2027, 0, 4, 0, 0, 0))
+  assert.equal(sun.cupId, '2026-W53')
+  assert.equal(sun.countdownLabel, '30m')
+  assert.equal(mon.cupId, '2027-W01')
+  assert.ok(mon.daysLeft >= 0 && mon.daysLeft <= 6)
+
+  const dec31 = getWeeklyCupInfo(new Date(2026, 11, 31, 23, 59, 0))
+  const jan1 = getWeeklyCupInfo(new Date(2027, 0, 1, 0, 0, 0))
+  assert.equal(dec31.cupId, jan1.cupId)
 })

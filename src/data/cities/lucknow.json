@@ -1,0 +1,19 @@
+{
+  "id": "lucknow",
+  "name": "Lucknow",
+  "state": "Uttar Pradesh",
+  "nickname": "City of Nawabs",
+  "coordinates": [26.8467, 80.9462],
+  "stats": {
+    "population": 2817105,
+    "cleanlinessScore": 66,
+    "wasteSegregationRate": 59,
+    "waterConservationScore": 54,
+    "publicParticipation": 64
+  },
+  "landmark": {
+    "id": "bara-imambara-courtyard",
+    "name": "Bara Imambara Courtyard",
+    "description": "Keep the Nawabi heritage courtyard litter-free with twin dustbins, clean water fountains, and zero single-use plastics."
+  }
+}

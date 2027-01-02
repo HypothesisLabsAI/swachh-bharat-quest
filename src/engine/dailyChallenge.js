@@ -213,3 +213,71 @@ export function saveDailyKachraResult(scope = 'guest', dateKey = '', payload = n
   }
   return record
 }
+
+const ALLOWED_CHALLENGE_GAMES = new Set([
+  'hub',
+  'kalesh',
+  'traffic',
+  'landmark',
+  'kachra',
+  'nala',
+  'dilemma',
+])
+
+// Safely parse ?city=<slug>&game=<modeId> friend challenge deep-links.
+export function parseChallengeParams(search = '') {
+  const params = new URLSearchParams(String(search || ''))
+  const rawCity = (params.get('city') || '').trim().toLowerCase()
+  const rawGame = (params.get('game') || '').trim().toLowerCase()
+  const cityId =
+    rawCity.length >= 2 && rawCity.length <= 40 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(rawCity)
+      ? rawCity
+      : ''
+  const gameId = ALLOWED_CHALLENGE_GAMES.has(rawGame) ? rawGame : ''
+  return { cityId, gameId }
+}
+
+// Build a clean shareable friend challenge URL (strictly http/https origin).
+export function buildChallengeUrl(origin = DEFAULT_SHARE_URL, cityId = '', gameId = '') {
+  let safeOrigin = DEFAULT_SHARE_URL.replace(/\/+$/, '')
+  try {
+    const parsed = new URL(String(origin || DEFAULT_SHARE_URL).replace(/[\u0000-\u001F\u007F]/g, ''))
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      safeOrigin = parsed.origin
+    }
+  } catch {
+    // Fall back safely to DEFAULT_SHARE_URL.
+  }
+  const params = new URLSearchParams()
+  const slug = String(cityId || '').trim().toLowerCase()
+  const mode = String(gameId || '').trim().toLowerCase()
+  if (slug.length >= 2 && slug.length <= 40 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+    params.set('city', slug)
+  }
+  if (ALLOWED_CHALLENGE_GAMES.has(mode) && mode !== 'hub') params.set('game', mode)
+  const qs = params.toString()
+  return qs ? `${safeOrigin}/?${qs}` : safeOrigin
+}
+
+// Deterministic ISO-8601 Weekly City Cup cycle (Mon 00:00 -> next Mon 00:00 local).
+export function getWeeklyCupInfo(now = new Date()) {
+  const d = now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date()
+  const daysSinceMonday = (d.getDay() + 6) % 7
+  const thursday = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate() - daysSinceMonday + 3))
+  const isoYear = thursday.getUTCFullYear()
+  const firstThursday = new Date(Date.UTC(isoYear, 0, 4))
+  const firstDaySinceMon = (firstThursday.getUTCDay() + 6) % 7
+  firstThursday.setUTCDate(firstThursday.getUTCDate() - firstDaySinceMon + 3)
+  const weekNum = 1 + Math.round((thursday - firstThursday) / (7 * 86400000))
+  const cupId = `${isoYear}-W${String(weekNum).padStart(2, '0')}`
+
+  const nextMonday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - daysSinceMonday + 7)
+  const msLeft = Math.max(0, nextMonday.getTime() - d.getTime())
+  const totalMinutesLeft = Math.max(1, Math.ceil(msLeft / 60000))
+  const daysLeft = Math.min(6, Math.floor(totalMinutesLeft / 1440))
+  const hoursLeft = Math.floor((totalMinutesLeft % 1440) / 60)
+  const minsLeft = totalMinutesLeft % 60
+  const countdownLabel =
+    daysLeft > 0 ? `${daysLeft}d ${hoursLeft}h` : hoursLeft > 0 ? `${hoursLeft}h` : `${minsLeft}m`
+  return { cupId, weekNum, daysLeft, hoursLeft, countdownLabel }
+}

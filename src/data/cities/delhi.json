@@ -1,0 +1,19 @@
+{
+  "id": "delhi",
+  "name": "Delhi",
+  "state": "Delhi",
+  "nickname": "Dilwalon Ki Dilli",
+  "coordinates": [28.6139, 77.209],
+  "stats": {
+    "population": 16787941,
+    "cleanlinessScore": 58,
+    "wasteSegregationRate": 49,
+    "waterConservationScore": 44,
+    "publicParticipation": 55
+  },
+  "landmark": {
+    "id": "india-gate-kartavya",
+    "name": "India Gate Kartavya Plaza",
+    "description": "Protect the national capital lawns with zero-litter stations, dust-control misting, and disciplined traffic lanes."
+  }
+}

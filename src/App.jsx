@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { CITIES } from './data/cities'
+import { buildChallengeUrl, parseChallengeParams } from './engine/dailyChallenge'
 import {
   applyCivicRapidFireResult,
   applyKachraGaadiResult,
@@ -161,10 +162,29 @@ function App() {
     createInitialCityStates([...CITIES, ...initialCustomRef.current], initialScope),
   )
   const [stateScope, setStateScope] = useState(initialScope)
-  const [selectedCityId, setSelectedCityId] = useState(
-    () => initialSessionRef.current?.cityId || 'jaipur',
-  )
-  const [activeGame, setActiveGame] = useState('hub')
+  const initialChallengeRef = useRef(null)
+  if (initialChallengeRef.current === null) {
+    initialChallengeRef.current =
+      typeof window !== 'undefined' ? parseChallengeParams(window.location.search) : { cityId: '', gameId: '' }
+  }
+  const [selectedCityId, setSelectedCityId] = useState(() => {
+    const requested = initialChallengeRef.current?.cityId
+    const validRequested =
+      requested &&
+      [...CITIES, ...initialCustomRef.current].some((c) => c.id === requested)
+    if (validRequested) return requested
+    return initialSessionRef.current?.cityId || 'jaipur'
+  })
+  const [activeGame, setActiveGame] = useState(() => {
+    const reqGame = initialChallengeRef.current?.gameId
+    const reqCity = initialChallengeRef.current?.cityId
+    const sessCity = initialSessionRef.current?.cityId
+    const validRequested =
+      reqCity && [...CITIES, ...initialCustomRef.current].some((c) => c.id === reqCity)
+    if (reqCity && !validRequested) return 'hub'
+    if (reqCity && sessCity && reqCity !== sessCity) return 'hub'
+    return reqGame || 'hub'
+  })
   const tabListRef = useRef(null)
   const [canScrollTabsRight, setCanScrollTabsRight] = useState(false)
 
@@ -908,9 +928,17 @@ function App() {
     })
   }
 
+  function getShareUrl() {
+    return buildChallengeUrl(
+      window.location.origin,
+      selectedCity?.id || 'jaipur',
+      activeGame,
+    )
+  }
+
   function handleShareWhatsApp() {
     playClick()
-    const shareUrl = window.location.origin
+    const shareUrl = getShareUrl()
     window.open(
       `https://wa.me/?text=${encodeURIComponent(`${buildShareText()} ${shareUrl}`)}`,
       '_blank',
@@ -920,7 +948,7 @@ function App() {
 
   function handleShareX() {
     playClick()
-    const shareUrl = window.location.origin
+    const shareUrl = getShareUrl()
     window.open(
       `https://twitter.com/intent/tweet?text=${encodeURIComponent(buildShareText())}&url=${encodeURIComponent(shareUrl)}`,
       '_blank',
@@ -930,7 +958,7 @@ function App() {
 
   async function handleCopyShare() {
     playClick()
-    const shareUrl = window.location.origin
+    const shareUrl = getShareUrl()
     const text = `${buildShareText()} ${shareUrl}`
     try {
       if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable')
@@ -1263,6 +1291,7 @@ function App() {
                 {!isVisitingOtherCity && activeGame === 'kalesh' && (
                   <SwachhKaleshGame
                     city={selectedCity}
+                    scope={ownerScope}
                     onComplete={handleKaleshComplete}
                     onReturnHub={() => handleSelectGameTab('hub')}
                     lastRoundInfo={lastRoundInfo}

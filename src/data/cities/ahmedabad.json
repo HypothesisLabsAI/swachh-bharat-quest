@@ -1,0 +1,19 @@
+{
+  "id": "ahmedabad",
+  "name": "Ahmedabad",
+  "state": "Gujarat",
+  "nickname": "Heritage City",
+  "coordinates": [23.0225, 72.5714],
+  "stats": {
+    "population": 5577940,
+    "cleanlinessScore": 78,
+    "wasteSegregationRate": 74,
+    "waterConservationScore": 69,
+    "publicParticipation": 76
+  },
+  "landmark": {
+    "id": "sabarmati-riverfront-hub",
+    "name": "Sabarmati Riverfront Hub",
+    "description": "Maintain spotless riverfront cycling tracks with segregated smart bins, zero-waste food stalls, and clean drainage lines."
+  }
+}

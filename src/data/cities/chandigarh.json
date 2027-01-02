@@ -1,0 +1,19 @@
+{
+  "id": "chandigarh",
+  "name": "Chandigarh",
+  "state": "Chandigarh",
+  "nickname": "The City Beautiful",
+  "coordinates": [30.7333, 76.7794],
+  "stats": {
+    "population": 1055450,
+    "cleanlinessScore": 82,
+    "wasteSegregationRate": 81,
+    "waterConservationScore": 77,
+    "publicParticipation": 80
+  },
+  "landmark": {
+    "id": "sukhna-lake-boardwalk",
+    "name": "Sukhna Lake Boardwalk",
+    "description": "Keep Chandigarh's clean boulevards and lake boardwalk plastic-free with home composting and disciplined traffic rules."
+  }
+}

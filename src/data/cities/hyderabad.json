@@ -1,0 +1,19 @@
+{
+  "id": "hyderabad",
+  "name": "Hyderabad",
+  "state": "Telangana",
+  "nickname": "City of Pearls",
+  "coordinates": [17.385, 78.4867],
+  "stats": {
+    "population": 6809970,
+    "cleanlinessScore": 72,
+    "wasteSegregationRate": 68,
+    "waterConservationScore": 61,
+    "publicParticipation": 70
+  },
+  "landmark": {
+    "id": "charminar-bazaar-ring",
+    "name": "Charminar Bazaar Ring",
+    "description": "Restore the historic Charminar market lanes with compost hubs, segregated street bins, and sparkling heritage walkways."
+  }
+}

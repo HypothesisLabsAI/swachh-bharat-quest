@@ -4,6 +4,8 @@ import { drawKaleshMinimap } from '../game/kaleshMinimap'
 import {
   buildAutoRickshaw,
   buildCow,
+  buildGhostTruck,
+  buildMonsoonRain,
   buildPickupMesh,
   buildPlayerTruck,
   buildRaceWorld,
@@ -14,6 +16,7 @@ import {
   LANE_POSITIONS,
   RACE_LENGTH_METERS,
   ROAD_WIDTH,
+  WEATHER_MOODS,
   disposeThreeTree,
   getCityTheme,
 } from '../game/swachhKaleshConfig'
@@ -30,7 +33,36 @@ import {
   playTurboWhistle,
 } from '../services/soundEngine'
 
-function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
+function getPbStorageKey(cityId = '', scope = 'guest') {
+  return scope && scope !== 'guest'
+    ? `swachh-bharat-quest-pb-race-v1:${scope}:${cityId}`
+    : `swachh-bharat-quest-pb-race-v1:${cityId}`
+}
+
+function loadCityPbTime(cityId = '', scope = 'guest') {
+  if (typeof localStorage === 'undefined' || !cityId) return null
+  try {
+    const val = Number(localStorage.getItem(getPbStorageKey(cityId, scope)))
+    return Number.isFinite(val) && val > 5 && val < 600 ? val : null
+  } catch {
+    return null
+  }
+}
+
+function saveCityPbTime(cityId = '', timeSeconds = 0, scope = 'guest') {
+  if (typeof localStorage === 'undefined' || !cityId) return
+  if (!Number.isFinite(timeSeconds) || timeSeconds <= 5 || timeSeconds >= 600) return
+  try {
+    localStorage.setItem(
+      getPbStorageKey(cityId, scope),
+      String(Number(timeSeconds.toFixed(2))),
+    )
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+function SwachhKaleshGame({ city, scope = 'guest', onComplete, onReturnHub, lastRoundInfo }) {
   const containerRef = useRef(null)
   const mountRef = useRef(null)
   const minimapRef = useRef(null)
@@ -45,7 +77,7 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
   })
   const controlRef = useRef({ phase: 'intro', nightMode: false })
 
-  const [phase, setPhase] = useState('intro') // 'intro' | 'countdown' | 'racing' | 'finished'
+  const [phase, setPhase] = useState('intro') // 'intro' | 'countdown' | 'racing' | 'paused' | 'finished'
   const [countdownText, setCountdownText] = useState('3')
   const [nightMode, setNightMode] = useState(true) // Night mode looks awesome!
   const [webglError, setWebglError] = useState('')
@@ -63,6 +95,7 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
     invertTime: 0,
     splatTime: 0,
     draftPct: 0,
+    pbGap: null,
     elapsed: 0,
   })
   const [result, setResult] = useState(null)
@@ -71,6 +104,7 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
   finishCbRef.current = onComplete
 
   const theme = getCityTheme(city?.id)
+  const mood = WEATHER_MOODS[theme.weatherMood] || WEATHER_MOODS['crisp-morning']
 
   function showToast(text, tone = 'good') {
     setEventToast({ text, tone, id: Date.now() + Math.random() })
@@ -116,6 +150,7 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
       invertTime: 0,
       splatTime: 0,
       draftPct: 0,
+      pbGap: null,
       elapsed: 0,
     })
     controlRef.current.phase = 'countdown'
@@ -207,6 +242,12 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
     const rival = buildRivalBuggy(theme)
     scene.add(rival)
 
+    const ghostTruck = buildGhostTruck()
+    scene.add(ghostTruck)
+
+    const rainPoints = mood.hasRain ? buildMonsoonRain(260) : null
+    if (rainPoints) scene.add(rainPoints)
+
     // Spawn dynamic objects containers
     const pickups = []
     const obstacles = []
@@ -240,19 +281,23 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
       const occupiedSlots = []
 
       // Traffic Auto-Rickshaws & VIP Road Cows first so pickups can stagger safely around them!
-      for (let z = -98; z > -RACE_LENGTH_METERS + 70; z -= 68) {
+      let obsIdx = 0
+      for (let z = -98; z > -RACE_LENGTH_METERS + 70; z -= 68, obsIdx++) {
         const lane = LANE_POSITIONS[Math.floor(Math.random() * 3)]
         const isCow = Math.random() > 0.58
+        const isOncoming = !isCow && z < -520 && obsIdx % 2 === 0
         const mesh = isCow ? buildCow() : buildAutoRickshaw()
+        if (isOncoming) mesh.rotation.y = Math.PI
         mesh.position.set(lane, 0, z)
         scene.add(mesh)
         occupiedSlots.push({ lane, z })
         obstacles.push({
           kind: isCow ? 'cow' : 'auto',
+          oncoming: isOncoming,
           mesh,
           x: lane,
           z,
-          baseSpeed: isCow ? 0 : 12 + Math.random() * 8,
+          baseSpeed: isCow ? 0 : isOncoming ? -9.5 : 12 + Math.random() * 8,
           clearedByHorn: false,
           hit: false,
           nearMissed: false,
@@ -303,6 +348,9 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
       draftCharge: 0,
       draftCooldown: 0,
       shake: 0,
+      pbTime: loadCityPbTime(city.id, scope),
+      hasOncoming: false,
+      waveWarned: false,
       countdown: 3,
       lastBeat: 4,
       elapsed: 0,
@@ -328,6 +376,9 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
       sim.draftCharge = 0
       sim.draftCooldown = 0
       sim.shake = 0
+      sim.pbTime = loadCityPbTime(city.id, scope)
+      sim.waveWarned = false
+      ghostTruck.visible = false
       sim.countdown = 3.0
       sim.lastBeat = 4
       sim.elapsed = 0
@@ -337,6 +388,7 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
       playerRig.group.rotation.set(0, 0, 0)
       rival.position.set(sim.rivalX, 0, sim.rivalZ)
       populateCourse()
+      sim.hasOncoming = obstacles.some((o) => o.oncoming)
     }
 
     resetSimulation()
@@ -430,7 +482,7 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
 
     // Hoisted reusable vectors & colors so animate() makes zero per-frame allocations
     const nightBgColor = new THREE.Color(0x0f1730)
-    const dayBgColor = new THREE.Color(0xbae6fd)
+    const dayBgColor = new THREE.Color(mood.dayBg)
     const camTargetVec = new THREE.Vector3()
     const lookTargetVec = new THREE.Vector3()
     let countdownClearTimer = null
@@ -456,12 +508,24 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
       if (isNight !== lastMoodNight) {
         lastMoodNight = isNight
         scene.background = isNight ? nightBgColor : dayBgColor
-        fog.color.setHex(isNight ? 0x0f1730 : 0xe0f2fe)
-        fog.density = isNight ? 0.0068 : 0.004
-        hemiLight.intensity = isNight ? 0.65 : 1.05
-        dirLight.intensity = isNight ? 0.6 : 1.0
-        groundMat.color.setHex(isNight ? 0x1e293b : 0x4d7c0f)
+        fog.color.setHex(isNight ? 0x0f1730 : mood.dayFog)
+        fog.density = isNight ? (mood.hasRain ? 0.0082 : 0.0068) : mood.dayFogDensity
+        hemiLight.intensity = isNight ? 0.65 : mood.hemiIntensity
+        dirLight.intensity = isNight ? 0.6 : mood.dirIntensity
+        groundMat.color.setHex(isNight ? 0x1e293b : mood.groundColor)
         lampBulbMat.emissiveIntensity = isNight ? 2.2 : 0.15
+      }
+
+      // Lightweight 3D monsoon rain particles for misty coastal cities
+      if (rainPoints) {
+        const posAttr = rainPoints.geometry.getAttribute('position')
+        const arr = posAttr.array
+        for (let i = 1; i < arr.length; i += 3) {
+          arr[i] -= dt * 30
+          if (arr[i] < 0) arr[i] = 22
+        }
+        posAttr.needsUpdate = true
+        rainPoints.position.z = sim.pz - 18
       }
 
       // Ambient metro train cruising overhead
@@ -562,6 +626,7 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
         )
 
         // Forward movement (negative Z is forward down the avenue)
+        const prevPz = sim.pz
         sim.pz -= sim.speed * dt
         playerRig.group.position.set(sim.px, 0, sim.pz)
         playerRig.group.rotation.z = THREE.MathUtils.lerp(
@@ -584,6 +649,21 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
         sim.rivalX = Math.sin(sim.elapsed * 0.85) * 5.2
         rival.position.set(sim.rivalX, 0, sim.rivalZ)
         rival.rotation.y = sim.rivalStun > 0 ? now * 0.015 : 0
+
+        // Personal-Best Ghost Truck glides along your saved best finish pace
+        let ghostZ = null
+        if (sim.pbTime) {
+          ghostZ = -Math.min(RACE_LENGTH_METERS, (sim.elapsed / sim.pbTime) * RACE_LENGTH_METERS)
+          ghostTruck.visible = true
+          ghostTruck.position.set(-2.4, 0, ghostZ)
+        } else {
+          ghostTruck.visible = false
+        }
+
+        if (!sim.waveWarned && sim.hasOncoming && sim.pz < -360) {
+          sim.waveWarned = true
+          showToast('⚠️ ONCOMING TRAFFIC WAVE AHEAD!', 'bad')
+        }
 
         // Horn action (H) — scares VIP Road Cows right out of your lane!
         if (inputRef.current.hornQueued) {
@@ -708,10 +788,24 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
           }
         }
 
-        // Move traffic autos & cows cleared by horn
+        // Move traffic autos & cows cleared by horn (with oncoming lane blocking + swept collision!)
         for (const obs of obstacles) {
+          const prevObsZ = obs.z
           if (obs.kind === 'auto') {
-            obs.z -= obs.baseSpeed * dt
+            if (obs.oncoming) {
+              const blocked = obstacles.some(
+                (other) =>
+                  other !== obs &&
+                  !other.hit &&
+                  !other.clearedByHorn &&
+                  Math.abs(other.x - obs.x) < 2.2 &&
+                  other.z > obs.z &&
+                  other.z - obs.z < 9,
+              )
+              if (!blocked) obs.z -= obs.baseSpeed * dt
+            } else {
+              obs.z -= obs.baseSpeed * dt
+            }
             obs.mesh.position.z = obs.z
           } else if (obs.clearedByHorn) {
             const targetX = obs.x >= 0 ? ROAD_WIDTH / 2 + 2.5 : -ROAD_WIDTH / 2 - 2.5
@@ -719,7 +813,14 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
             obs.mesh.position.x = obs.x
           }
 
-          if (!obs.hit && !obs.clearedByHorn && Math.abs(sim.px - obs.x) < 2.25 && Math.abs(sim.pz - obs.z) < 3.4) {
+          const prevRel = prevObsZ - prevPz
+          const currRel = obs.z - sim.pz
+          const hitWindow =
+            Math.min(Math.abs(prevRel), Math.abs(currRel)) < 3.4 ||
+            (prevRel < 0 && currRel > 0)
+          const nearMissWindow = prevRel <= 3.1 && currRel > 0 && currRel < 5.2
+
+          if (!obs.hit && !obs.clearedByHorn && Math.abs(sim.px - obs.x) < 2.25 && hitWindow) {
             obs.hit = true
             sim.speed = Math.max(10, sim.speed * 0.45)
             sim.combo = 1
@@ -732,8 +833,7 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
             )
           } else if (!obs.hit && !obs.clearedByHorn && !obs.nearMissed && sim.speed >= 30) {
             const dx = Math.abs(sim.px - obs.x)
-            const dz = obs.z - sim.pz
-            if (dx >= 2.25 && dx < 3.55 && dz > 0 && dz < 3.1) {
+            if (dx >= 2.25 && dx < 3.55 && nearMissWindow) {
               obs.nearMissed = true
               sim.score += 40
               playDriftWhoosh()
@@ -759,8 +859,15 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
         // Check Finish Line!
         if (Math.abs(sim.pz) >= RACE_LENGTH_METERS) {
           const wonRace = sim.pz <= sim.rivalZ
+          const isNewPb =
+            sim.elapsed > 5 && (!sim.pbTime || sim.elapsed < sim.pbTime)
+          if (isNewPb) {
+            sim.pbTime = sim.elapsed
+            saveCityPbTime(city.id, sim.elapsed, scope)
+          }
           const raceResult = {
             wonRace,
+            isNewPb,
             score: sim.score,
             bagsCollected: sim.bags,
             challansLanded: sim.challans,
@@ -791,6 +898,7 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
             invertTime: sim.invertTime,
             splatTime: sim.splatTime,
             draftPct: Math.round(sim.draftCharge * 100),
+            pbGap: ghostZ !== null ? Math.round(ghostZ - sim.pz) : null,
             elapsed: sim.elapsed,
           })
         }
@@ -824,7 +932,7 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
       renderer.domElement.remove()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [city.id])
+  }, [city.id, scope])
 
   if (webglError) {
     return (
@@ -861,7 +969,7 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
       <div className="pointer-events-none absolute inset-x-2.5 top-2.5 z-30 flex flex-wrap items-start justify-between gap-2 sm:inset-x-3 sm:top-3">
         <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
           <span className="rounded-lg border-2 border-ink bg-saffron px-2 py-1 text-[10px] font-black uppercase text-ink shadow-[2px_2px_0_#111] sm:px-2.5 sm:text-[11px]">
-            {city.name} · {theme.roadLabel}
+            {city.name} · {theme.roadLabel} · {mood.badge}
           </span>
           <button
             type="button"
@@ -908,6 +1016,14 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
                 {hud.rivalGap > 0 ? `+${hud.rivalGap}m` : `${hud.rivalGap}m`}
               </span>
             </div>
+            {hud.pbGap !== null && (
+              <div className="flex justify-between gap-2">
+                <span className="text-sky-300">👻 PB</span>
+                <span className="font-mono">
+                  {hud.pbGap > 0 ? `+${hud.pbGap}m` : `${hud.pbGap}m`}
+                </span>
+              </div>
+            )}
             <div className="my-1 border-t border-white/15" />
             <div className="flex justify-between gap-2">
               <span>🗑️ {hud.bags} · 🩴 {hud.ammo}</span>
@@ -1057,7 +1173,7 @@ function SwachhKaleshGame({ city, onComplete, onReturnHub, lastRoundInfo }) {
           </h3>
           <div className="mt-3 flex flex-wrap justify-center gap-2 text-xs font-black">
             <span className="rounded-lg border-2 border-ink bg-white px-3 py-1 text-ink">
-              ⏱ {result.timeSeconds.toFixed(1)}s
+              ⏱ {result.timeSeconds.toFixed(1)}s{result.isNewPb ? ' · NEW PB!' : ''}
             </span>
             <span className="rounded-lg border-2 border-ink bg-emerald-400 px-3 py-1 text-ink">
               🗑️ {result.bagsCollected} Bags
